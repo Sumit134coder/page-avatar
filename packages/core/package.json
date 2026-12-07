@@ -14,8 +14,26 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
+  "keywords": [
+    "mascot",
+    "avatar",
+    "cursor-tracking",
+    "animation",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sumit134coder/page-avatar.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/Sumit134coder/page-avatar#readme",
+  "bugs": {
+    "url": "https://github.com/Sumit134coder/page-avatar/issues"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",

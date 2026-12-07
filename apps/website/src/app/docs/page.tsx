@@ -177,6 +177,32 @@ pnpm add @page-avatar/vue @page-avatar/core`}
         </ul>
       </section>
 
+      {/* Browser Support & Performance */}
+      <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+        <h2 className="text-xl font-semibold text-white">6. Browser Support &amp; Performance</h2>
+        <ul className="list-inside list-disc space-y-2 text-sm text-slate-300">
+          <li>
+            <strong>Supported Browsers:</strong> Modern Evergreen browsers (Chrome, Firefox, Safari,
+            Edge) with Pointer Events and CSS Transitions support.
+          </li>
+          <li>
+            <strong>Pointer Batching:</strong> Pointer events are batched with{' '}
+            <code className="text-slate-200">requestAnimationFrame</code> with zero-allocation
+            coordinate buffers.
+          </li>
+          <li>
+            <strong>Tab Visibility:</strong> Automatic blinking pauses when{' '}
+            <code className="text-slate-200">document.visibilityState === &apos;hidden&apos;</code>.
+          </li>
+          <li>
+            <strong>Touch Devices:</strong> Set{' '}
+            <code className="text-indigo-300">responsive.disableTrackingOnTouchOnly: true</code> to
+            disable cursor tracking on coarse-only touchscreens while preserving tracking on devices
+            with a fine pointer.
+          </li>
+        </ul>
+      </section>
+
       <div className="flex items-center gap-6">
         <Link href="/integrations" className="text-sm text-indigo-400 hover:text-indigo-300">
           View Interactive Integrations &rarr;

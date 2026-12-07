@@ -14,8 +14,25 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
+  "keywords": [
+    "mascot",
+    "avatar",
+    "svg",
+    "assets"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sumit134coder/page-avatar.git",
+    "directory": "packages/assets"
+  },
+  "homepage": "https://github.com/Sumit134coder/page-avatar#readme",
+  "bugs": {
+    "url": "https://github.com/Sumit134coder/page-avatar/issues"
+  },
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",

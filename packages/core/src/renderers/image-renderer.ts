@@ -6,6 +6,7 @@ import {
   type RendererConfig,
 } from '../types/index.js';
 import { preloadImages } from '../utils/preload-images.js';
+import { sanitizeAssetUrl } from '../utils/sanitize-url.js';
 import type {
   MascotRenderer,
   RendererAnimationOptions,
@@ -156,7 +157,7 @@ export class ImageRenderer implements MascotRenderer {
     for (const dir of MASCOT_DIRECTIONS) {
       const img = this.layers.get(dir);
       if (!img) continue;
-      const nextSrc = images[dir] ?? '';
+      const nextSrc = sanitizeAssetUrl(images[dir]);
       if (img.getAttribute('src') !== nextSrc) {
         img.src = nextSrc;
       }
@@ -178,7 +179,7 @@ export class ImageRenderer implements MascotRenderer {
 
     for (const dir of MASCOT_DIRECTIONS) {
       const img = document.createElement('img');
-      const src = this.config.images[dir] ?? '';
+      const src = sanitizeAssetUrl(this.config.images[dir]);
       img.src = src;
       img.alt = this.config.alt ?? `Mascot facing ${dir}`;
       img.draggable = false;

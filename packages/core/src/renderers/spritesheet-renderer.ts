@@ -7,6 +7,7 @@ import {
   type SpriteSheetRendererConfig,
 } from '../types/index.js';
 import { preloadImages } from '../utils/preload-images.js';
+import { toSafeCssUrl } from '../utils/sanitize-url.js';
 import type {
   MascotRenderer,
   RendererAnimationOptions,
@@ -88,7 +89,7 @@ export class SpriteSheetRenderer implements MascotRenderer {
       this.element.dataset.expression = expression;
       if (!this.isBlinkingState) {
         const nextSrc = this.activeExpressionAsset?.src ?? this.config.src;
-        this.element.style.backgroundImage = `url("${nextSrc}")`;
+        this.element.style.backgroundImage = toSafeCssUrl(nextSrc);
       }
       this.render(this.currentDirection);
     }
@@ -102,7 +103,7 @@ export class SpriteSheetRenderer implements MascotRenderer {
 
     if (blinking) {
       if (blinkAssetUrl) {
-        this.element.style.backgroundImage = `url("${blinkAssetUrl}")`;
+        this.element.style.backgroundImage = toSafeCssUrl(blinkAssetUrl);
       } else if (!this.animationOptions.reducedMotion) {
         this.element.style.transform = 'scaleY(0.12)';
       } else {
@@ -112,7 +113,7 @@ export class SpriteSheetRenderer implements MascotRenderer {
       this.element.style.transform = '';
       this.element.style.opacity = '';
       const activeSrc = this.activeExpressionAsset?.src ?? this.config.src;
-      this.element.style.backgroundImage = `url("${activeSrc}")`;
+      this.element.style.backgroundImage = toSafeCssUrl(activeSrc);
     }
   }
 
@@ -173,7 +174,7 @@ export class SpriteSheetRenderer implements MascotRenderer {
     el.style.width = `${frameWidth}px`;
     el.style.height = `${frameHeight}px`;
     el.style.backgroundColor = 'transparent';
-    el.style.backgroundImage = `url("${activeSrc}")`;
+    el.style.backgroundImage = toSafeCssUrl(activeSrc);
     el.style.backgroundRepeat = 'no-repeat';
     el.style.backgroundSize = `${frameWidth * GRID_COLUMNS}px ${frameHeight * GRID_ROWS}px`;
     el.style.transition = this.getTransitionCss();
