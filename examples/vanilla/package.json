@@ -1,0 +1,10 @@
+{
+  "name": "@page-avatar/example-vanilla",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "echo \"Placeholder example: no typecheck yet\"",
+    "clean": "echo \"Placeholder example: nothing to clean\""
+  }
+}
