@@ -27,6 +27,9 @@ export default function RootLayout({
               <Link href="/docs" className="transition-colors hover:text-white">
                 Docs
               </Link>
+              <Link href="/dev-playground" className="transition-colors hover:text-white">
+                Dev Playground
+              </Link>
             </nav>
           </div>
         </header>
