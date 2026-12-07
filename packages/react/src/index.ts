@@ -15,3 +15,23 @@ export function getReactAdapterInfo(): ReactAdapterInfo {
     core: getCoreInfo(),
   };
 }
+
+export { Mascot } from './mascot.js';
+export { useMascot } from './use-mascot.js';
+export type { MascotHandle, MascotProps, UseMascotOptions, UseMascotReturn } from './types.js';
+export type {
+  BlinkConfig,
+  BlinkOptions,
+  ExpressionsConfig,
+  IdleConfig,
+  MascotAnimationState,
+  MascotConfig,
+  MascotDirection,
+  MascotExpression,
+  MascotInstance,
+  MascotState,
+  MascotUpdateConfig,
+  RendererConfig,
+  SetExpressionOptions,
+  TrackingConfig,
+} from '@page-avatar/core';

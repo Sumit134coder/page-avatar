@@ -329,4 +329,24 @@ describe('createMascot Phase 3 expressions, blinking, idle, and state independen
     expect(onBlink).not.toHaveBeenCalled();
     expect(onIdle).not.toHaveBeenCalled();
   });
+
+  it('supports CSS selector target and manual setDirection()', () => {
+    target.id = 'mascot-selector-target';
+    const mascot = createMascot({
+      target: '#mascot-selector-target',
+      renderer: { type: 'images', images: IMAGES },
+    });
+
+    mascot.start();
+    mascot.setDirection('top-left');
+    expect(mascot.getDirection()).toBe('top-left');
+    mascot.destroy();
+
+    expect(() =>
+      createMascot({
+        target: '#non-existent-element',
+        renderer: { type: 'images', images: IMAGES },
+      }),
+    ).toThrow(/could not find element matching selector/i);
+  });
 });

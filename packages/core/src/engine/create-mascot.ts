@@ -44,11 +44,26 @@ function createRenderer(
   return new ImageRenderer(target, config, smoothing, initialDirection, onError);
 }
 
+function resolveTargetElement(target: HTMLElement | string): HTMLElement {
+  if (typeof target === 'string') {
+    if (typeof document === 'undefined') {
+      throw new Error('createMascot requires a browser environment (document is undefined).');
+    }
+    const el = document.querySelector<HTMLElement>(target);
+    if (!el) {
+      throw new Error(`createMascot could not find element matching selector: "${target}".`);
+    }
+    return el;
+  }
+  if (!target) {
+    throw new Error('createMascot requires a valid target HTMLElement or CSS selector.');
+  }
+  return target;
+}
+
 /** Creates a framework-independent interactive mascot engine instance. */
 export function createMascot(config: MascotConfig): MascotInstance {
-  if (!config.target) {
-    throw new Error('createMascot requires a valid target HTMLElement.');
-  }
+  const targetElement = resolveTargetElement(config.target);
 
   const emitter = new TypedEventEmitter<MascotEvents>();
   let currentDirection: MascotDirection = config.initialDirection ?? 'center';
@@ -83,7 +98,7 @@ export function createMascot(config: MascotConfig): MascotInstance {
   };
 
   let renderer = createRenderer(
-    config.target,
+    targetElement,
     rendererConfig,
     smoothingOptions,
     currentDirection,
@@ -221,7 +236,7 @@ export function createMascot(config: MascotConfig): MascotInstance {
   });
 
   const tracker = new PointerTracker({
-    target: config.target,
+    target: targetElement,
     referenceElement: config.tracking?.referenceElement,
     trackingElement: config.tracking?.trackingElement,
     enabled: config.tracking?.enabled ?? true,
@@ -368,7 +383,7 @@ export function createMascot(config: MascotConfig): MascotInstance {
           renderer.destroy();
           rendererType = next.renderer.type;
           renderer = createRenderer(
-            config.target,
+            targetElement,
             next.renderer,
             smoothingOptions,
             currentDirection,
@@ -394,6 +409,11 @@ export function createMascot(config: MascotConfig): MascotInstance {
 
     getDirection(): MascotDirection {
       return currentDirection;
+    },
+
+    setDirection(direction: MascotDirection): void {
+      if (destroyed) return;
+      setDirection(direction);
     },
 
     getExpression(): MascotExpression {

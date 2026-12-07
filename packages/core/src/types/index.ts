@@ -162,7 +162,7 @@ export interface IdleConfig {
 }
 
 export interface MascotConfig {
-  target: HTMLElement;
+  target: HTMLElement | string;
   tracking?: TrackingConfig;
   renderer: RendererConfig;
   idle?: IdleConfig;
@@ -202,6 +202,7 @@ export interface MascotInstance {
   on<K extends MascotEventName>(event: K, listener: MascotEventListener<K>): () => void;
   off<K extends MascotEventName>(event: K, listener: MascotEventListener<K>): void;
   getDirection(): MascotDirection;
+  setDirection(direction: MascotDirection): void;
   getExpression(): MascotExpression;
   setExpression(expression: MascotExpression, options?: SetExpressionOptions): void;
   clearTemporaryExpression(): void;

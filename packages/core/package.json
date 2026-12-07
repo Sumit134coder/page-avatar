@@ -4,6 +4,7 @@
   "description": "Framework-independent core library for Page Avatar mascot",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
