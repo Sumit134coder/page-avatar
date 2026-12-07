@@ -9,7 +9,11 @@ import {
   type MascotInstance,
   type MascotState,
   type MascotUpdateConfig,
+  type PositionConfig,
+  type PositionPreset,
   type SetExpressionOptions,
+  type SizeConfig,
+  type TrackingConfig,
 } from '@page-avatar/core';
 import { getFallbackRendererConfig } from './default-renderer.js';
 import { INITIAL_ANIMATION_STATE, type UseMascotOptions, type UseMascotReturn } from './types.js';
@@ -82,20 +86,30 @@ export function useMascot(options: UseMascotOptions = {}): UseMascotReturn {
     const mascot = instanceRef.current;
     if (!mascot) return;
     mascot.updateConfig({
+      position: options.position,
+      size: options.size,
       tracking: options.tracking,
       renderer: options.renderer,
       idle: options.idle,
       expressions: options.expressions,
       blink: options.blink,
       animation: options.animation,
+      responsive: options.responsive,
+      interaction: options.interaction,
+      accessibility: options.accessibility,
     });
   }, [
+    options.position,
+    options.size,
     options.tracking,
     options.renderer,
     options.idle,
     options.expressions,
     options.blink,
     options.animation,
+    options.responsive,
+    options.interaction,
+    options.accessibility,
   ]);
 
   const start = useCallback(() => {
@@ -121,6 +135,18 @@ export function useMascot(options: UseMascotOptions = {}): UseMascotReturn {
     instanceRef.current?.setDirection(direction);
   }, []);
 
+  const setPosition = useCallback((position: PositionPreset | PositionConfig) => {
+    instanceRef.current?.setPosition(position);
+  }, []);
+
+  const setSize = useCallback((size: SizeConfig) => {
+    instanceRef.current?.setSize(size);
+  }, []);
+
+  const setTracking = useCallback((tracking: Partial<TrackingConfig>) => {
+    instanceRef.current?.setTracking(tracking);
+  }, []);
+
   const blink = useCallback((blinkOptions?: BlinkOptions) => {
     instanceRef.current?.blink(blinkOptions);
   }, []);
@@ -142,6 +168,9 @@ export function useMascot(options: UseMascotOptions = {}): UseMascotReturn {
     setExpression,
     clearTemporaryExpression,
     setDirection,
+    setPosition,
+    setSize,
+    setTracking,
     blink,
     cancelAnimation,
     updateConfig,

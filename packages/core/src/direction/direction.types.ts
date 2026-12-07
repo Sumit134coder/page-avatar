@@ -1,6 +1,7 @@
-import type { MascotDirection } from '../types/index.js';
+import type { MascotDirection, TrackingMode } from '../types/index.js';
 
 export interface DirectionDetectorOptions {
+  mode?: TrackingMode;
   thresholdX?: number;
   thresholdY?: number;
   sensitivity?: number;

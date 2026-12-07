@@ -53,15 +53,25 @@ export class AnimationController {
   }
 
   getDuration(): number {
-    if (this.isReducedMotion()) return 0;
-    return Math.max(0, this.config.duration ?? DEFAULT_DURATION);
+    if (this.config.enabled === false || this.isReducedMotion()) return 0;
+    return Math.max(0, this.config.expressionDuration ?? this.config.duration ?? DEFAULT_DURATION);
+  }
+
+  getDirectionDuration(fallback = 120): number {
+    if (this.config.enabled === false || this.isReducedMotion()) return 0;
+    return Math.max(0, this.config.directionDuration ?? fallback);
   }
 
   getEasing(): string {
     return this.config.easing ?? DEFAULT_EASING;
   }
 
+  isEnabled(): boolean {
+    return this.config.enabled !== false;
+  }
+
   isReducedMotion(): boolean {
+    if (this.config.enabled === false) return true;
     const setting = this.config.reducedMotion ?? 'system';
     if (typeof setting === 'boolean') return setting;
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -73,7 +83,7 @@ export class AnimationController {
   startAnimation(input: StartAnimationInput): boolean {
     if (this.destroyed) return false;
 
-    const priority = input.priority ?? ANIMATION_PRIORITIES[input.type];
+    const priority = input.priority ?? this.config.priority ?? ANIMATION_PRIORITIES[input.type];
     if (this.state.active && priority < this.state.priority) {
       return false;
     }
@@ -82,9 +92,12 @@ export class AnimationController {
       this.cancel();
     }
 
-    const duration = this.isReducedMotion()
-      ? 0
-      : Math.max(0, input.duration ?? this.config.duration ?? DEFAULT_DURATION);
+    const baseDuration =
+      input.type === 'expression' || input.type === 'reaction'
+        ? (this.config.expressionDuration ?? this.config.duration ?? DEFAULT_DURATION)
+        : (this.config.duration ?? DEFAULT_DURATION);
+
+    const duration = this.isReducedMotion() ? 0 : Math.max(0, input.duration ?? baseDuration);
 
     const nextState: MascotAnimationState = {
       active: true,

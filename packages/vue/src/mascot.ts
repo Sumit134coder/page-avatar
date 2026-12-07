@@ -1,10 +1,16 @@
 import { computed, defineComponent, h, onBeforeUnmount, watch, type PropType } from 'vue';
 import type {
+  AccessibilityConfig,
+  InteractionConfig,
   MascotAnimationState,
   MascotConfig,
   MascotDirection,
   MascotExpression,
+  PositionConfig,
+  PositionPreset,
+  ResponsiveConfig,
   SetExpressionOptions,
+  SizeConfig,
 } from '@page-avatar/core';
 import { useMascot } from './use-mascot.js';
 
@@ -27,6 +33,26 @@ export const Mascot = defineComponent({
     },
     direction: {
       type: String as PropType<MascotDirection>,
+      default: undefined,
+    },
+    position: {
+      type: [String, Object] as PropType<PositionPreset | PositionConfig>,
+      default: undefined,
+    },
+    size: {
+      type: Object as PropType<SizeConfig>,
+      default: undefined,
+    },
+    responsive: {
+      type: Object as PropType<ResponsiveConfig>,
+      default: undefined,
+    },
+    interaction: {
+      type: Object as PropType<InteractionConfig>,
+      default: undefined,
+    },
+    accessibility: {
+      type: Object as PropType<AccessibilityConfig>,
       default: undefined,
     },
     width: {
@@ -58,6 +84,11 @@ export const Mascot = defineComponent({
   setup(props, { emit, expose }) {
     const initialOptions = computed(() => ({
       ...props.config,
+      position: props.position ?? props.config?.position,
+      size: props.size ?? props.config?.size ?? { width: props.width, height: props.height },
+      responsive: props.responsive ?? props.config?.responsive,
+      interaction: props.interaction ?? props.config?.interaction,
+      accessibility: props.accessibility ?? props.config?.accessibility,
       autoStart: props.autoStart,
     }));
 
@@ -70,6 +101,9 @@ export const Mascot = defineComponent({
       setExpression,
       clearTemporaryExpression,
       setDirection,
+      setPosition,
+      setSize,
+      setTracking,
       blink,
       cancelAnimation,
       updateConfig,
@@ -137,6 +171,9 @@ export const Mascot = defineComponent({
       setExpression,
       clearTemporaryExpression,
       setDirection,
+      setPosition,
+      setSize,
+      setTracking,
       blink,
       cancelAnimation,
       updateConfig,

@@ -1,5 +1,13 @@
 import { AnimationController } from '../animation/animation-controller.js';
 import { BlinkController } from '../blink/blink-controller.js';
+import { validateMascotConfig } from '../config/validate-config.js';
+import { InteractionController } from '../customization/interaction-controller.js';
+import { PositionController } from '../customization/position-controller.js';
+import {
+  ResponsiveController,
+  type ResponsiveSnapshot,
+} from '../customization/responsive-controller.js';
+import { SizeController } from '../customization/size-controller.js';
 import { DirectionDetector } from '../direction/direction-detector.js';
 import { TypedEventEmitter } from '../events/event-emitter.js';
 import { ExpressionManager } from '../expressions/expression-manager.js';
@@ -21,8 +29,13 @@ import type {
   MascotState,
   MascotUpdateConfig,
   Point,
+  PositionConfig,
+  PositionPreset,
   RendererConfig,
   SetExpressionOptions,
+  SizeConfig,
+  TrackingConfig,
+  TrackingLeaveBehavior,
 } from '../types/index.js';
 import { preloadImages } from '../utils/preload-images.js';
 
@@ -61,8 +74,29 @@ function resolveTargetElement(target: HTMLElement | string): HTMLElement {
   return target;
 }
 
+function resolveSmoothingOptions(
+  tracking: TrackingConfig | undefined,
+  animationController: AnimationController,
+): RendererSmoothingOptions {
+  const smoothingRaw = tracking?.smoothing;
+  const smoothingEnabled =
+    typeof smoothingRaw === 'object' ? (smoothingRaw.enabled ?? true) : (smoothingRaw ?? true);
+  const intensity =
+    typeof smoothingRaw === 'object' && smoothingRaw.intensity !== undefined
+      ? Math.max(0, Math.min(1, smoothingRaw.intensity))
+      : 1;
+  const baseDuration = animationController.getDirectionDuration(
+    tracking?.transitionDuration ?? DEFAULT_TRANSITION_DURATION,
+  );
+  return {
+    smoothing: smoothingEnabled && animationController.isEnabled(),
+    transitionDuration: Math.round(baseDuration * intensity),
+  };
+}
+
 /** Creates a framework-independent interactive mascot engine instance. */
 export function createMascot(config: MascotConfig): MascotInstance {
+  validateMascotConfig(config);
   const targetElement = resolveTargetElement(config.target);
 
   const emitter = new TypedEventEmitter<MascotEvents>();
@@ -73,15 +107,43 @@ export function createMascot(config: MascotConfig): MascotInstance {
   let idleResetExpression = config.idle?.resetExpression ?? false;
   let preIdleExpression: MascotExpression | null = null;
 
+  let basePosition: PositionPreset | PositionConfig | undefined = config.position;
+  let baseSize: SizeConfig | undefined = config.size;
+  let baseTracking: TrackingConfig = { ...config.tracking };
+  let responsiveConfig = config.responsive;
+  let leaveBehavior: TrackingLeaveBehavior = config.tracking?.onLeave ?? 'idle';
+
   let rendererConfig: RendererConfig = config.renderer;
   let rendererType = config.renderer.type;
   let running = false;
   let destroyed = false;
 
-  let smoothingOptions: RendererSmoothingOptions = {
-    smoothing: config.tracking?.smoothing ?? true,
-    transitionDuration: config.tracking?.transitionDuration ?? DEFAULT_TRANSITION_DURATION,
-  };
+  const animationController = new AnimationController({
+    config: {
+      enabled: config.animation?.enabled,
+      duration: config.animation?.duration ?? config.expressions?.transitionDuration,
+      directionDuration: config.animation?.directionDuration,
+      expressionDuration: config.animation?.expressionDuration,
+      easing: config.animation?.easing ?? config.expressions?.easing,
+      priority: config.animation?.priority,
+      reducedMotion: config.animation?.reducedMotion ?? config.accessibility?.reducedMotion,
+    },
+    onStart: (animState) => {
+      if (!destroyed) {
+        emitter.emit('animationStart', animState);
+      }
+    },
+    onEnd: (animState, completed) => {
+      if (!destroyed) {
+        emitter.emit('animationEnd', animState, completed);
+      }
+    },
+  });
+
+  let smoothingOptions: RendererSmoothingOptions = resolveSmoothingOptions(
+    baseTracking,
+    animationController,
+  );
 
   const emitError = (error: Error): void => {
     if (!destroyed) {
@@ -104,23 +166,6 @@ export function createMascot(config: MascotConfig): MascotInstance {
     currentDirection,
     emitError,
   );
-
-  const animationController = new AnimationController({
-    config: config.animation ?? {
-      duration: config.expressions?.transitionDuration,
-      easing: config.expressions?.easing,
-    },
-    onStart: (animState) => {
-      if (!destroyed) {
-        emitter.emit('animationStart', animState);
-      }
-    },
-    onEnd: (animState, completed) => {
-      if (!destroyed) {
-        emitter.emit('animationEnd', animState, completed);
-      }
-    },
-  });
 
   const syncRendererAnimation = (): void => {
     renderer.updateAnimation?.({
@@ -184,10 +229,11 @@ export function createMascot(config: MascotConfig): MascotInstance {
   }
 
   const detector = new DirectionDetector({
-    thresholdX: config.tracking?.thresholdX,
-    thresholdY: config.tracking?.thresholdY,
-    sensitivity: config.tracking?.sensitivity,
-    hysteresis: config.tracking?.hysteresis,
+    mode: baseTracking.mode,
+    thresholdX: baseTracking.thresholdX,
+    thresholdY: baseTracking.thresholdY,
+    sensitivity: baseTracking.sensitivity,
+    hysteresis: baseTracking.hysteresis,
   });
 
   const idleDetector = new IdleDetector({
@@ -237,9 +283,12 @@ export function createMascot(config: MascotConfig): MascotInstance {
 
   const tracker = new PointerTracker({
     target: targetElement,
-    referenceElement: config.tracking?.referenceElement,
-    trackingElement: config.tracking?.trackingElement,
-    enabled: config.tracking?.enabled ?? true,
+    referenceElement: baseTracking.referenceElement,
+    trackingElement:
+      baseTracking.mode === 'region' && baseTracking.region
+        ? baseTracking.region
+        : baseTracking.trackingElement,
+    enabled: (baseTracking.enabled ?? true) && baseTracking.mode !== 'disabled',
     onMove: (point: Point) => {
       if (destroyed || !running) return;
       idleDetector.notifyActivity();
@@ -249,9 +298,113 @@ export function createMascot(config: MascotConfig): MascotInstance {
     },
     onLeave: () => {
       if (destroyed || !running) return;
+      if (leaveBehavior === 'last') return;
+      if (leaveBehavior === 'neutral') {
+        setDirection('center');
+        return;
+      }
       setDirection(idleDirection);
     },
   });
+
+  const positionController = new PositionController(targetElement, basePosition);
+  const sizeController = new SizeController(targetElement, baseSize);
+  const interactionController = new InteractionController({
+    target: targetElement,
+    interaction: config.interaction,
+    accessibility: config.accessibility,
+    onReaction: (expr, opts) => {
+      if (destroyed) return;
+      const isTemp = opts?.duration !== undefined && opts.duration > 0;
+      if (isTemp) {
+        emitter.emit('reaction', expr, opts);
+      }
+      expressionManager.setExpression(expr, opts?.duration);
+    },
+  });
+
+  const applyResponsiveSnapshot = (snapshot: ResponsiveSnapshot): void => {
+    const bp = snapshot.activeConfig;
+    if (bp?.enabled === false) {
+      targetElement.style.display = 'none';
+    } else {
+      targetElement.style.display = '';
+    }
+
+    positionController.update(bp?.position ?? basePosition);
+
+    const bpSize: SizeConfig | undefined =
+      bp?.size ??
+      (bp?.width !== undefined || bp?.height !== undefined
+        ? { ...baseSize, width: bp.width ?? baseSize?.width, height: bp.height ?? baseSize?.height }
+        : baseSize);
+    sizeController.update(bpSize);
+
+    let trackingEnabled = (baseTracking.enabled ?? true) && baseTracking.mode !== 'disabled';
+    if (bp?.tracking === false) {
+      trackingEnabled = false;
+    } else if (typeof bp?.tracking === 'boolean') {
+      trackingEnabled = bp.tracking;
+    } else if (typeof bp?.tracking === 'object' && bp.tracking.enabled !== undefined) {
+      trackingEnabled = bp.tracking.enabled;
+    } else if (responsiveConfig?.disableTrackingOnTouchOnly && snapshot.isTouchOnly) {
+      trackingEnabled = false;
+    }
+
+    tracker.setEnabled(trackingEnabled);
+    if (running && trackingEnabled) {
+      tracker.start();
+    }
+  };
+
+  const responsiveController = new ResponsiveController({
+    config: responsiveConfig,
+    onChange: applyResponsiveSnapshot,
+  });
+
+  if (responsiveConfig && responsiveConfig.enabled !== false) {
+    applyResponsiveSnapshot(responsiveController.getSnapshot());
+  }
+
+  const applyTrackingUpdate = (nextTracking: Partial<TrackingConfig>): void => {
+    baseTracking = { ...baseTracking, ...nextTracking };
+
+    if (nextTracking.onLeave !== undefined) {
+      leaveBehavior = nextTracking.onLeave;
+    }
+
+    detector.updateOptions({
+      mode: baseTracking.mode,
+      thresholdX: baseTracking.thresholdX,
+      thresholdY: baseTracking.thresholdY,
+      sensitivity: baseTracking.sensitivity,
+      hysteresis: baseTracking.hysteresis,
+    });
+
+    const isEnabled = (baseTracking.enabled ?? true) && baseTracking.mode !== 'disabled';
+    tracker.setEnabled(isEnabled);
+    if (running && isEnabled) {
+      tracker.start();
+    }
+
+    if (
+      nextTracking.referenceElement !== undefined ||
+      nextTracking.trackingElement !== undefined ||
+      nextTracking.region !== undefined ||
+      nextTracking.mode !== undefined
+    ) {
+      tracker.updateElements({
+        referenceElement: baseTracking.referenceElement,
+        trackingElement:
+          baseTracking.mode === 'region' && baseTracking.region
+            ? baseTracking.region
+            : baseTracking.trackingElement,
+      });
+    }
+
+    smoothingOptions = resolveSmoothingOptions(baseTracking, animationController);
+    renderer.updateSmoothing(smoothingOptions);
+  };
 
   queueMicrotask(() => {
     if (!destroyed) {
@@ -286,49 +439,81 @@ export function createMascot(config: MascotConfig): MascotInstance {
       blinkController.destroy();
       expressionManager.destroy();
       animationController.destroy();
+      positionController.destroy();
+      sizeController.destroy();
+      responsiveController.destroy();
+      interactionController.destroy();
       renderer.destroy();
       emitter.clear();
     },
 
+    setPosition(position: PositionPreset | PositionConfig): void {
+      if (destroyed) return;
+      basePosition = position;
+      if (responsiveConfig && responsiveConfig.enabled !== false) {
+        applyResponsiveSnapshot(responsiveController.getSnapshot());
+      } else {
+        positionController.update(position);
+      }
+    },
+
+    setSize(size: SizeConfig): void {
+      if (destroyed) return;
+      validateMascotConfig({ size });
+      baseSize = { ...baseSize, ...size };
+      if (responsiveConfig && responsiveConfig.enabled !== false) {
+        applyResponsiveSnapshot(responsiveController.getSnapshot());
+      } else {
+        sizeController.update(baseSize);
+      }
+    },
+
+    setTracking(tracking: Partial<TrackingConfig>): void {
+      if (destroyed) return;
+      validateMascotConfig({ tracking });
+      applyTrackingUpdate(tracking);
+    },
+
     updateConfig(next: MascotUpdateConfig): void {
       if (destroyed) return;
+      validateMascotConfig(next);
+
+      if (next.animation || next.accessibility?.reducedMotion !== undefined) {
+        animationController.updateConfig({
+          ...next.animation,
+          reducedMotion: next.animation?.reducedMotion ?? next.accessibility?.reducedMotion,
+        });
+        syncRendererAnimation();
+        smoothingOptions = resolveSmoothingOptions(baseTracking, animationController);
+        renderer.updateSmoothing(smoothingOptions);
+      }
 
       if (next.tracking) {
-        detector.updateOptions({
-          thresholdX: next.tracking.thresholdX,
-          thresholdY: next.tracking.thresholdY,
-          sensitivity: next.tracking.sensitivity,
-          hysteresis: next.tracking.hysteresis,
-        });
+        applyTrackingUpdate(next.tracking);
+      }
 
-        if (next.tracking.enabled !== undefined) {
-          tracker.setEnabled(next.tracking.enabled);
-          if (running && next.tracking.enabled) {
-            tracker.start();
-          }
-        }
+      if ('position' in next) {
+        basePosition = next.position;
+        positionController.update(basePosition);
+      }
 
-        if (
-          next.tracking.referenceElement !== undefined ||
-          next.tracking.trackingElement !== undefined
-        ) {
-          tracker.updateElements({
-            referenceElement: next.tracking.referenceElement,
-            trackingElement: next.tracking.trackingElement,
-          });
-        }
+      if ('size' in next) {
+        baseSize = next.size;
+        sizeController.update(baseSize);
+      }
 
-        if (
-          next.tracking.smoothing !== undefined ||
-          next.tracking.transitionDuration !== undefined
-        ) {
-          smoothingOptions = {
-            smoothing: next.tracking.smoothing ?? smoothingOptions.smoothing,
-            transitionDuration:
-              next.tracking.transitionDuration ?? smoothingOptions.transitionDuration,
-          };
-          renderer.updateSmoothing(smoothingOptions);
+      if ('responsive' in next) {
+        responsiveConfig = next.responsive;
+        responsiveController.updateConfig(responsiveConfig);
+        if (responsiveConfig && responsiveConfig.enabled !== false) {
+          applyResponsiveSnapshot(responsiveController.getSnapshot());
+        } else {
+          targetElement.style.display = '';
         }
+      }
+
+      if (next.interaction !== undefined || next.accessibility !== undefined) {
+        interactionController.update(next.interaction, next.accessibility);
       }
 
       if (next.idle) {
@@ -348,11 +533,6 @@ export function createMascot(config: MascotConfig): MascotInstance {
           enabled: next.idle.enabled,
           timeout: next.idle.timeout,
         });
-      }
-
-      if (next.animation) {
-        animationController.updateConfig(next.animation);
-        syncRendererAnimation();
       }
 
       if (next.expressions) {

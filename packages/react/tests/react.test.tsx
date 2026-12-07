@@ -208,6 +208,18 @@ describe('@page-avatar/react', () => {
     expect(ref.current?.getState().direction).toBe(vanilla.getState().direction);
     expect(ref.current?.getState().isBlinking).toBe(vanilla.getState().isBlinking);
 
+    // Runtime customization methods via imperative ref
+    act(() => {
+      ref.current?.setPosition({ preset: 'bottom-left', offsetX: 12, offsetY: 16 });
+      ref.current?.setSize({ width: 180, height: 180 });
+      ref.current?.setTracking({ mode: 'horizontal' });
+    });
+
+    const mascotDiv = container.firstElementChild as HTMLElement;
+    expect(mascotDiv.style.position).toBe('fixed');
+    expect(mascotDiv.style.left).toBe('12px');
+    expect(mascotDiv.style.width).toBe('180px');
+
     vanilla.destroy();
     vanillaTarget.remove();
   });

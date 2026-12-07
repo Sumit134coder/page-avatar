@@ -120,17 +120,37 @@ export class ExpressionManager {
   ): string {
     const candidates = [expression, this.fallbackExpression, this.defaultExpression];
     const assets = this.config.assets;
+    const strategy = this.config.fallbackStrategy ?? 'expression-first';
 
     if (assets) {
-      for (const key of candidates) {
-        const asset = assets[key];
-        if (!asset) continue;
-        if (typeof asset === 'string') {
-          return asset;
+      if (strategy === 'direction-first') {
+        for (const key of candidates) {
+          const asset = assets[key];
+          if (!asset) continue;
+          if (typeof asset === 'string') return asset;
+          if (isDirectionalMap(asset) && asset[direction]) {
+            return asset[direction];
+          }
         }
-        if (isDirectionalMap(asset)) {
-          const resolved = pickFromDirectionalMap(asset, direction);
-          if (resolved) return resolved;
+        for (const key of candidates) {
+          const asset = assets[key];
+          if (!asset) continue;
+          if (isDirectionalMap(asset)) {
+            const resolved = pickFromDirectionalMap(asset, direction);
+            if (resolved) return resolved;
+          }
+        }
+      } else {
+        for (const key of candidates) {
+          const asset = assets[key];
+          if (!asset) continue;
+          if (typeof asset === 'string') {
+            return asset;
+          }
+          if (isDirectionalMap(asset)) {
+            const resolved = pickFromDirectionalMap(asset, direction);
+            if (resolved) return resolved;
+          }
         }
       }
     }

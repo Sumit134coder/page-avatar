@@ -1,592 +1,489 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  createMascot,
   MASCOT_BUILTIN_EXPRESSIONS,
-  MASCOT_DIRECTIONS,
-  type ExpressionAsset,
-  type MascotAnimationState,
-  type MascotDirection,
   type MascotExpression,
-  type MascotInstance,
+  type PositionPreset,
+  type TrackingLeaveBehavior,
+  type TrackingMode,
 } from '@page-avatar/core';
+import { Mascot, type MascotHandle } from '@page-avatar/react';
+import { DEFAULT_MASCOT_EXPRESSIONS, DEFAULT_MASCOT_IMAGES } from '@page-avatar/assets';
 
-// TODO: Replace temporary inline SVG test assets with official mascot artwork from @page-avatar/assets once available.
-const PUPIL_OFFSETS: Record<MascotDirection, [number, number]> = {
-  'top-left': [-10, -10],
-  top: [0, -12],
-  'top-right': [10, -10],
-  left: [-12, 0],
-  center: [0, 0],
-  right: [12, 0],
-  'bottom-left': [-10, 10],
-  bottom: [0, 12],
-  'bottom-right': [10, 10],
-};
-
-function renderExpressionFeatures(expression: MascotExpression, px: number, py: number): string {
-  const lx = 48 + px * 0.55;
-  const ly = 60 + py * 0.55;
-  const rx = 92 + px * 0.55;
-  const ry = 60 + py * 0.55;
-
-  let eyes = `
-    <circle cx="48" cy="60" r="14" fill="#f8fafc" />
-    <circle cx="92" cy="60" r="14" fill="#f8fafc" />
-    <circle cx="${lx}" cy="${ly}" r="6.5" fill="#0f172a" />
-    <circle cx="${rx}" cy="${ry}" r="6.5" fill="#0f172a" />
-  `;
-  let brows = '';
-  let mouth =
-    '<path d="M 52 94 Q 70 104 88 94" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" fill="none" />';
-
-  switch (expression) {
-    case 'happy':
-      mouth =
-        '<path d="M 48 90 Q 70 112 92 90" stroke="#34d399" stroke-width="4.5" stroke-linecap="round" fill="none" />';
-      break;
-    case 'sad':
-      brows =
-        '<path d="M 36 42 L 58 48" stroke="#94a3b8" stroke-width="3.5" stroke-linecap="round" /><path d="M 104 42 L 82 48" stroke="#94a3b8" stroke-width="3.5" stroke-linecap="round" />';
-      mouth =
-        '<path d="M 52 102 Q 70 88 88 102" stroke="#60a5fa" stroke-width="4" stroke-linecap="round" fill="none" />';
-      break;
-    case 'surprised':
-      eyes = `
-        <circle cx="48" cy="58" r="16" fill="#f8fafc" />
-        <circle cx="92" cy="58" r="16" fill="#f8fafc" />
-        <circle cx="${lx}" cy="${ly - 2}" r="5.5" fill="#0f172a" />
-        <circle cx="${rx}" cy="${ry - 2}" r="5.5" fill="#0f172a" />
-      `;
-      mouth = '<ellipse cx="70" cy="96" rx="10" ry="12" fill="#f472b6" />';
-      break;
-    case 'sleepy':
-      eyes = `
-        <path d="M 35 60 Q 48 68 61 60" stroke="#f8fafc" stroke-width="4" stroke-linecap="round" fill="none" />
-        <path d="M 79 60 Q 92 68 105 60" stroke="#f8fafc" stroke-width="4" stroke-linecap="round" fill="none" />
-      `;
-      mouth = '<circle cx="70" cy="96" r="5" fill="#94a3b8" />';
-      break;
-    case 'thinking':
-      brows =
-        '<path d="M 36 44 Q 48 38 60 44" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round" fill="none" /><path d="M 80 46 L 104 46" stroke="#fbbf24" stroke-width="3.5" stroke-linecap="round" />';
-      mouth =
-        '<path d="M 56 96 L 84 94" stroke="#fbbf24" stroke-width="4" stroke-linecap="round" />';
-      break;
-    case 'angry':
-      brows =
-        '<path d="M 36 42 L 60 50" stroke="#f87171" stroke-width="4" stroke-linecap="round" /><path d="M 104 42 L 80 50" stroke="#f87171" stroke-width="4" stroke-linecap="round" />';
-      mouth =
-        '<path d="M 52 100 Q 70 86 88 100" stroke="#f87171" stroke-width="4" stroke-linecap="round" fill="none" />';
-      break;
-    case 'excited':
-      eyes = `
-        <circle cx="48" cy="58" r="15" fill="#fef08a" />
-        <circle cx="92" cy="58" r="15" fill="#fef08a" />
-        <circle cx="${lx}" cy="${ly}" r="7" fill="#0f172a" />
-        <circle cx="${rx}" cy="${ry}" r="7" fill="#0f172a" />
-      `;
-      mouth = '<path d="M 46 88 Q 70 116 94 88 Z" fill="#f43f5e" />';
-      break;
-    case 'confused':
-      brows =
-        '<path d="M 36 46 Q 48 38 60 46" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round" fill="none" /><path d="M 80 42 L 104 48" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round" />';
-      mouth =
-        '<path d="M 52 96 Q 61 90 70 96 T 88 96" stroke="#c084fc" stroke-width="4" stroke-linecap="round" fill="none" />';
-      break;
-    case 'love':
-      eyes = `
-        <text x="48" y="67" text-anchor="middle" font-size="24" fill="#fb7185">&#10084;</text>
-        <text x="92" y="67" text-anchor="middle" font-size="24" fill="#fb7185">&#10084;</text>
-      `;
-      mouth =
-        '<path d="M 52 92 Q 70 108 88 92" stroke="#fb7185" stroke-width="4" stroke-linecap="round" fill="none" />';
-      break;
-    case 'wink':
-      eyes = `
-        <circle cx="48" cy="60" r="14" fill="#f8fafc" />
-        <circle cx="${lx}" cy="${ly}" r="6.5" fill="#0f172a" />
-        <path d="M 79 60 Q 92 50 105 60" stroke="#f8fafc" stroke-width="4" stroke-linecap="round" fill="none" />
-      `;
-      mouth =
-        '<path d="M 52 92 Q 70 108 88 92" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" fill="none" />';
-      break;
-    default:
-      break;
-  }
-
-  return `${brows}${eyes}${mouth}`;
-}
-
-function createMascotSvgCell(
-  direction: MascotDirection,
-  expression: MascotExpression = 'neutral',
-  ox = 0,
-  oy = 0,
-  accent = '#6366f1',
-): string {
-  const [px, py] = PUPIL_OFFSETS[direction];
-  return `
-    <g transform="translate(${ox}, ${oy})">
-      <rect x="8" y="8" width="124" height="124" rx="28" fill="#1e293b" stroke="${accent}" stroke-width="3" />
-      ${renderExpressionFeatures(expression, px, py)}
-      <text x="70" y="124" text-anchor="middle" font-family="monospace" font-size="10" fill="#cbd5e1">${direction} · ${expression}</text>
-    </g>
-  `;
-}
-
-function buildNineImageDataUris(
-  expression: MascotExpression = 'neutral',
-): Record<MascotDirection, string> {
-  const map = {} as Record<MascotDirection, string>;
-  for (const dir of MASCOT_DIRECTIONS) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">${createMascotSvgCell(dir, expression)}</svg>`;
-    map[dir] = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-  }
-  return map;
-}
-
-function buildSpriteSheetDataUri(
-  expression: MascotExpression = 'neutral',
-  accent = '#10b981',
-): string {
-  const cells = MASCOT_DIRECTIONS.map((dir, index) => {
-    const col = index % 3;
-    const row = Math.floor(index / 3);
-    return createMascotSvgCell(dir, expression, col * 140, row * 140, accent);
-  }).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420">${cells}</svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
-const ALL_EXPRESSIONS: MascotExpression[] = [...MASCOT_BUILTIN_EXPRESSIONS, 'wink'];
-const TEMP_IMAGES = buildNineImageDataUris('neutral');
-const TEMP_IMAGE_EXPRESSIONS: Record<string, ExpressionAsset> = Object.fromEntries(
-  ALL_EXPRESSIONS.map((expr) => [expr, buildNineImageDataUris(expr)]),
-);
-const TEMP_SPRITESHEET = buildSpriteSheetDataUri('neutral');
-const TEMP_SPRITESHEET_EXPRESSIONS: Record<string, string> = Object.fromEntries(
-  ALL_EXPRESSIONS.map((expr) => [expr, buildSpriteSheetDataUri(expr)]),
-);
+type ExportTab = 'json' | 'vanilla' | 'react' | 'vue';
 
 export default function DevPlaygroundPage() {
-  const imageTargetRef = useRef<HTMLDivElement | null>(null);
-  const spriteTargetRef = useRef<HTMLDivElement | null>(null);
-  const imageMascotRef = useRef<MascotInstance | null>(null);
-  const spriteMascotRef = useRef<MascotInstance | null>(null);
+  const mascotRef = useRef<MascotHandle | null>(null);
 
-  // Tracking & Transition state
-  const [thresholdX, setThresholdX] = useState(40);
-  const [thresholdY, setThresholdY] = useState(40);
-  const [smoothing, setSmoothing] = useState(true);
-  const [transitionDuration, setTransitionDuration] = useState(120);
+  // Appearance
+  const [width, setWidth] = useState(140);
+  const [height, setHeight] = useState(140);
+  const [positionPreset, setPositionPreset] = useState<PositionPreset>('custom');
+  const [offsetX, setOffsetX] = useState(24);
+  const [offsetY, setOffsetY] = useState(24);
+  const [zIndex, setZIndex] = useState(20);
+
+  // Cursor Tracking
+  const [trackingEnabled, setTrackingEnabled] = useState(true);
+  const [trackingMode, setTrackingMode] = useState<TrackingMode>('full');
+  const [thresholdX, setThresholdX] = useState(35);
+  const [thresholdY, setThresholdY] = useState(35);
+  const [smoothingEnabled, setSmoothingEnabled] = useState(true);
+  const [smoothingIntensity, setSmoothingIntensity] = useState(1);
+  const [onLeave, setOnLeave] = useState<TrackingLeaveBehavior>('idle');
+
+  // Animation
+  const [animationEnabled, setAnimationEnabled] = useState(true);
+  const [directionDuration, setDirectionDuration] = useState(120);
+  const [expressionDuration, setExpressionDuration] = useState(180);
   const [easing, setEasing] = useState('ease');
-  const [reducedMotion, setReducedMotion] = useState(false);
 
-  // Blink state
+  // Expressions & Blink
+  const [expression, setExpression] = useState<MascotExpression>('neutral');
   const [autoBlink, setAutoBlink] = useState(true);
-  const [blinkMin, setBlinkMin] = useState(2500);
-  const [blinkMax, setBlinkMax] = useState(5000);
-  const [blinkDuration, setBlinkDuration] = useState(150);
+  const [idleExpression, setIdleExpression] = useState<MascotExpression | ''>('sleepy');
 
-  // Idle state
-  const [idleEnabled, setIdleEnabled] = useState(true);
-  const [idleTimeout, setIdleTimeout] = useState(3000);
-  const [idleDirection, setIdleDirection] = useState<MascotDirection>('center');
-  const [idleExpression, setIdleExpression] = useState<MascotExpression | ''>('');
-  const [blinkOnIdle, setBlinkOnIdle] = useState(false);
+  // Responsive
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [mobileWidth, setMobileWidth] = useState(96);
+  const [mobileTracking, setMobileTracking] = useState(false);
 
-  // Live Telemetry
-  const [imageDir, setImageDir] = useState<MascotDirection>('center');
-  const [spriteDir, setSpriteDir] = useState<MascotDirection>('center');
-  const [activeExpression, setActiveExpression] = useState<MascotExpression>('neutral');
-  const [animationState, setAnimationState] = useState<MascotAnimationState>({
-    active: false,
-    type: null,
-    name: null,
-    priority: 0,
-    startedAt: null,
-    duration: null,
-  });
+  // Interaction
+  const [clickable, setClickable] = useState(true);
+  const [clickReaction, setClickReaction] = useState<MascotExpression>('excited');
+  const [hoverReaction, setHoverReaction] = useState<MascotExpression | ''>('happy');
+  const [clickCount, setClickCount] = useState(0);
+
+  // Accessibility
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [decorative, setDecorative] = useState(false);
+  const [ariaLabel, setAriaLabel] = useState('Interactive Page Avatar Mascot');
+
+  // Telemetry & Export
+  const [direction, setDirection] = useState('center');
   const [isBlinking, setIsBlinking] = useState(false);
   const [isIdle, setIsIdle] = useState(false);
-  const [pointer, setPointer] = useState({ x: 0, y: 0 });
-  const [events, setEvents] = useState<string[]>([]);
+  const [exportTab, setExportTab] = useState<ExportTab>('json');
+  const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!imageTargetRef.current || !spriteTargetRef.current) return;
+  const effectiveSize = useMemo(
+    () =>
+      previewViewport === 'mobile'
+        ? { width: mobileWidth, height: mobileWidth }
+        : { width, height },
+    [previewViewport, mobileWidth, width, height],
+  );
 
-    const pushLog = (entry: string) => {
-      setEvents((prev) => [entry, ...prev].slice(0, 12));
-    };
+  const effectiveTrackingEnabled =
+    previewViewport === 'mobile' ? mobileTracking && trackingEnabled : trackingEnabled;
 
-    const imageMascot = createMascot({
-      target: imageTargetRef.current,
-      tracking: { thresholdX: 40, thresholdY: 40, smoothing: true, transitionDuration: 120 },
-      idle: { enabled: true, timeout: 3000, direction: 'center' },
-      expressions: { default: 'neutral', assets: TEMP_IMAGE_EXPRESSIONS },
-      blink: { enabled: true, interval: [2500, 5000], duration: 150 },
-      animation: { duration: 180, easing: 'ease', reducedMotion: false },
-      renderer: { type: 'images', images: TEMP_IMAGES, width: 140, height: 140 },
-    });
-
-    const spriteMascot = createMascot({
-      target: spriteTargetRef.current,
-      tracking: { thresholdX: 40, thresholdY: 40, smoothing: true, transitionDuration: 120 },
-      idle: { enabled: true, timeout: 3000, direction: 'center' },
-      expressions: { default: 'neutral' },
-      blink: { enabled: true, interval: [2500, 5000], duration: 150 },
-      animation: { duration: 180, easing: 'ease', reducedMotion: false },
-      renderer: {
-        type: 'spritesheet',
-        src: TEMP_SPRITESHEET,
-        frameWidth: 140,
-        frameHeight: 140,
-        expressions: TEMP_SPRITESHEET_EXPRESSIONS,
-      },
-    });
-
-    imageMascot.on('directionChange', (dir) => {
-      setImageDir(dir);
-      pushLog(`[images] directionChange -> ${dir}`);
-    });
-    imageMascot.on('expressionChange', (expr, prev) => {
-      setActiveExpression(expr);
-      pushLog(`[images] expressionChange: ${prev} -> ${expr}`);
-    });
-    imageMascot.on('reaction', (expr, opts) => {
-      pushLog(`[images] reaction: ${expr} (${opts.duration}ms)`);
-    });
-    imageMascot.on('animationStart', (anim) => {
-      setAnimationState(anim);
-    });
-    imageMascot.on('animationEnd', (anim, completed) => {
-      setAnimationState({ ...anim, active: false });
-      pushLog(`[images] animationEnd: ${anim.name} (${completed ? 'done' : 'cancelled'})`);
-    });
-    imageMascot.on('blinkStart', () => {
-      setIsBlinking(true);
-    });
-    imageMascot.on('blinkEnd', () => {
-      setIsBlinking(false);
-    });
-    imageMascot.on('pointerMove', (pt) => {
-      setPointer({ x: Math.round(pt.x), y: Math.round(pt.y) });
-    });
-    imageMascot.on('idleStart', (dir) => {
-      setIsIdle(true);
-      pushLog(`[images] idleStart -> ${dir}`);
-    });
-    imageMascot.on('idleEnd', () => {
-      setIsIdle(false);
-      pushLog('[images] idleEnd');
-    });
-
-    spriteMascot.on('directionChange', (dir) => {
-      setSpriteDir(dir);
-    });
-
-    imageMascot.start();
-    spriteMascot.start();
-
-    imageMascotRef.current = imageMascot;
-    spriteMascotRef.current = spriteMascot;
-
-    return () => {
-      imageMascot.destroy();
-      spriteMascot.destroy();
-      imageMascotRef.current = null;
-      spriteMascotRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const update = {
-      tracking: { thresholdX, thresholdY, smoothing, transitionDuration },
-      idle: {
-        enabled: idleEnabled,
-        timeout: idleTimeout,
-        direction: idleDirection,
-        expression: idleExpression === '' ? undefined : idleExpression,
-        blinkOnIdle,
-      },
-      blink: {
-        enabled: autoBlink,
-        interval: [blinkMin, Math.max(blinkMin, blinkMax)] as [number, number],
-        duration: blinkDuration,
+  const mascotConfig = useMemo(
+    () => ({
+      position:
+        positionPreset === 'custom'
+          ? { preset: 'custom' as const, mode: 'relative' as const, zIndex }
+          : { preset: positionPreset, mode: 'fixed' as const, offsetX, offsetY, zIndex },
+      size: effectiveSize,
+      tracking: {
+        enabled: effectiveTrackingEnabled,
+        mode: trackingMode,
+        thresholdX,
+        thresholdY,
+        smoothing: { enabled: smoothingEnabled, intensity: smoothingIntensity },
+        onLeave,
       },
       animation: {
-        duration: transitionDuration,
+        enabled: animationEnabled,
+        directionDuration,
+        expressionDuration,
         easing,
         reducedMotion,
       },
-    };
-    imageMascotRef.current?.updateConfig(update);
-    spriteMascotRef.current?.updateConfig(update);
+      expressions: {
+        default: 'neutral' as const,
+        assets: DEFAULT_MASCOT_EXPRESSIONS,
+      },
+      blink: {
+        enabled: autoBlink,
+        interval: [2800, 5200] as [number, number],
+        duration: 150,
+      },
+      idle: {
+        enabled: true,
+        timeout: 4000,
+        direction: 'center' as const,
+        expression: idleExpression === '' ? undefined : idleExpression,
+      },
+      responsive: {
+        enabled: true,
+        mobile: { width: mobileWidth, height: mobileWidth, tracking: mobileTracking },
+        desktop: { width, height, tracking: trackingEnabled },
+      },
+      interaction: {
+        enabled: true,
+        clickable,
+        clickReaction: { expression: clickReaction, duration: 1200 },
+        hoverReaction: hoverReaction === '' ? undefined : hoverReaction,
+        onClick: () => setClickCount((c) => c + 1),
+      },
+      accessibility: {
+        decorative,
+        ariaLabel,
+        reducedMotion,
+      },
+      renderer: {
+        type: 'images' as const,
+        images: DEFAULT_MASCOT_IMAGES,
+      },
+    }),
+    [
+      positionPreset,
+      offsetX,
+      offsetY,
+      zIndex,
+      effectiveSize,
+      effectiveTrackingEnabled,
+      trackingMode,
+      thresholdX,
+      thresholdY,
+      smoothingEnabled,
+      smoothingIntensity,
+      onLeave,
+      animationEnabled,
+      directionDuration,
+      expressionDuration,
+      easing,
+      reducedMotion,
+      autoBlink,
+      idleExpression,
+      mobileWidth,
+      mobileTracking,
+      width,
+      height,
+      trackingEnabled,
+      clickable,
+      clickReaction,
+      hoverReaction,
+      decorative,
+      ariaLabel,
+    ],
+  );
+
+  const exportableJsonConfig = useMemo(() => {
+    const { renderer: _r, expressions: _e, ...rest } = mascotConfig;
+    return JSON.stringify(
+      {
+        ...rest,
+        expressions: { default: 'neutral' },
+        renderer: { type: 'images', images: '<9-direction-images>' },
+      },
+      null,
+      2,
+    );
+  }, [mascotConfig]);
+
+  const exportCode = useMemo(() => {
+    if (exportTab === 'json') return exportableJsonConfig;
+    if (exportTab === 'vanilla') {
+      return `import { createMascot } from '@page-avatar/core';\nimport { DEFAULT_MASCOT_IMAGES, DEFAULT_MASCOT_EXPRESSIONS } from '@page-avatar/assets';\n\nconst mascot = createMascot({\n  target: '#mascot',\n  position: ${JSON.stringify(mascotConfig.position)},\n  size: ${JSON.stringify(mascotConfig.size)},\n  tracking: ${JSON.stringify(mascotConfig.tracking)},\n  animation: ${JSON.stringify(mascotConfig.animation)},\n  expressions: { default: 'neutral', assets: DEFAULT_MASCOT_EXPRESSIONS },\n  renderer: { type: 'images', images: DEFAULT_MASCOT_IMAGES },\n});\nmascot.start();`;
+    }
+    if (exportTab === 'react') {
+      return `import { Mascot } from '@page-avatar/react';\n\nexport function App() {\n  return (\n    <Mascot\n      expression="${expression}"\n      width={${effectiveSize.width}}\n      height={${effectiveSize.height}}\n      position={${JSON.stringify(mascotConfig.position)}}\n      interaction={{ clickable: ${clickable} }}\n      accessibility={{ decorative: ${decorative}, ariaLabel: '${ariaLabel}' }}\n    />\n  );\n}`;
+    }
+    return `<script setup lang="ts">\nimport { Mascot } from '@page-avatar/vue';\n</script>\n\n<template>\n  <Mascot\n    expression="${expression}"\n    :width="${effectiveSize.width}"\n    :height="${effectiveSize.height}"\n    :position='${JSON.stringify(mascotConfig.position)}'\n    :interaction="{ clickable: ${clickable} }"\n    :accessibility="{ decorative: ${decorative}, ariaLabel: '${ariaLabel}' }"\n  />\n</template>`;
   }, [
-    thresholdX,
-    thresholdY,
-    smoothing,
-    transitionDuration,
-    easing,
-    reducedMotion,
-    autoBlink,
-    blinkMin,
-    blinkMax,
-    blinkDuration,
-    idleEnabled,
-    idleTimeout,
-    idleDirection,
-    idleExpression,
-    blinkOnIdle,
+    exportTab,
+    exportableJsonConfig,
+    mascotConfig,
+    expression,
+    effectiveSize,
+    clickable,
+    decorative,
+    ariaLabel,
   ]);
 
-  const handleSetExpression = (expr: MascotExpression, duration?: number) => {
-    imageMascotRef.current?.setExpression(expr, duration ? { duration } : undefined);
-    spriteMascotRef.current?.setExpression(expr, duration ? { duration } : undefined);
-  };
-
-  const handleBlink = (count: 1 | 2) => {
-    imageMascotRef.current?.blink({ count, duration: blinkDuration });
-    spriteMascotRef.current?.blink({ count, duration: blinkDuration });
-  };
-
-  const handleCancelAnimation = () => {
-    imageMascotRef.current?.cancelAnimation();
-    spriteMascotRef.current?.cancelAnimation();
-    imageMascotRef.current?.clearTemporaryExpression();
-    spriteMascotRef.current?.clearTemporaryExpression();
+  const handleCopy = () => {
+    void navigator.clipboard?.writeText(exportCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
     <div className="mx-auto max-w-6xl space-y-10 px-4 py-10 sm:px-6">
       <div className="space-y-2">
         <span className="inline-block rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
-          Phase 3: Expression Engine &amp; Animation Playground
+          Phase 5 · Customization &amp; Theming Playground
         </span>
-        <h1 className="text-3xl font-bold tracking-tight text-white">Core Engine Dev Playground</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-white">
+          Mascot Customization Playground
+        </h1>
         <p className="text-sm text-slate-400">
-          Test independent direction tracking, 10 built-in + custom expressions, automatic &amp;
-          manual blinking, temporary reactions, reduced motion, and idle behaviors.
+          Configure appearance, positioning, tracking modes, animation timings, responsive
+          breakpoints, interactions, and accessibility — then export ready-to-use code.
         </p>
       </div>
 
-      {/* Mascot Instances + Live State Inspector */}
+      {/* Live Preview + State Inspector */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
-          <div className="mb-4 text-sm font-semibold text-indigo-300">Nine-Image Mode</div>
-          <div ref={imageTargetRef} className="h-[140px] w-[140px]" />
-          <div className="mt-4 font-mono text-xs text-slate-300">Direction: {imageDir}</div>
-        </div>
-
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/60 p-8">
-          <div className="mb-4 text-sm font-semibold text-emerald-300">
-            Sprite-Sheet Mode (3&times;3)
+        <div
+          className={`flex min-h-[240px] flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/60 p-6 lg:col-span-2 ${
+            previewViewport === 'mobile' ? 'mx-auto w-full max-w-[360px]' : ''
+          }`}
+        >
+          <div className="mb-3 text-xs font-medium text-slate-400">
+            Live Workspace Preview ({previewViewport} · {effectiveSize.width}&times;
+            {effectiveSize.height}px)
           </div>
-          <div ref={spriteTargetRef} className="h-[140px] w-[140px]" />
-          <div className="mt-4 font-mono text-xs text-slate-300">Direction: {spriteDir}</div>
+          <Mascot
+            ref={mascotRef}
+            config={mascotConfig}
+            expression={expression}
+            width={effectiveSize.width}
+            height={effectiveSize.height}
+            onDirectionChange={(dir) => setDirection(dir)}
+            onExpressionChange={(expr) => setExpression(expr)}
+            onBlinkStart={() => setIsBlinking(true)}
+            onBlinkEnd={() => setIsBlinking(false)}
+            onIdleStart={() => setIsIdle(true)}
+            onIdleEnd={() => setIsIdle(false)}
+          />
         </div>
 
-        {/* Live State Inspector */}
         <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h2 className="text-base font-semibold text-white">Live State Inspector</h2>
+          <h2 className="text-base font-semibold text-white">Live State</h2>
           <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs">
             <div className="flex justify-between">
               <span className="text-slate-400">Direction:</span>
-              <span className="text-indigo-300">{imageDir}</span>
+              <span className="text-indigo-300">{direction}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Expression:</span>
-              <span className="text-emerald-300">{activeExpression}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Animation:</span>
-              <span className="text-amber-300">
-                {animationState.active ? `${animationState.type}:${animationState.name}` : 'idle'}
-              </span>
+              <span className="text-emerald-300">{expression}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Blinking:</span>
-              <span className={isBlinking ? 'text-pink-400' : 'text-slate-300'}>
-                {String(isBlinking)}
-              </span>
+              <span className="text-pink-300">{String(isBlinking)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Idle:</span>
-              <span className={isIdle ? 'text-amber-300' : 'text-slate-300'}>{String(isIdle)}</span>
+              <span className="text-amber-300">{String(isIdle)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-800 pt-2">
-              <span className="text-slate-400">Pointer (dx, dy):</span>
-              <span className="text-slate-300">
-                {pointer.x}, {pointer.y}
-              </span>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Clicks:</span>
+              <span className="text-slate-200">{clickCount}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Expression & Blink Controls */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h2 className="text-base font-semibold text-white">Expressions &amp; Reactions</h2>
-
-          <div className="flex flex-wrap gap-2">
-            {ALL_EXPRESSIONS.map((expr) => (
-              <button
-                key={expr}
-                type="button"
-                onClick={() => handleSetExpression(expr)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  activeExpression === expr
-                    ? 'border-indigo-400 bg-indigo-500/20 text-white'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                {expr}
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-2 border-t border-slate-800 pt-3">
-            <div className="text-xs font-medium text-slate-400">Temporary Expression Reactions</div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => handleSetExpression('surprised', 1500)}
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200 hover:bg-amber-500/20"
-              >
-                Surprised (1.5s)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetExpression('love', 2000)}
-                className="rounded-lg border border-pink-500/40 bg-pink-500/10 px-3 py-1.5 text-xs text-pink-200 hover:bg-pink-500/20"
-              >
-                Love (2.0s)
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelAnimation}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500"
-              >
-                Cancel Active
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-3 border-t border-slate-800 pt-3">
-            <div className="text-xs font-medium text-slate-400">Blinking Engine</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleBlink(1)}
-                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200 hover:bg-emerald-500/20"
-              >
-                Single Blink
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBlink(2)}
-                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200 hover:bg-emerald-500/20"
-              >
-                Double Blink
-              </button>
-              <label className="ml-auto flex items-center gap-2 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={autoBlink}
-                  onChange={(e) => setAutoBlink(e.target.checked)}
-                />
-                Auto Blink
-              </label>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <label className="block text-xs text-slate-300">
-                Min: <span className="font-mono text-white">{blinkMin}ms</span>
-                <input
-                  type="range"
-                  min={800}
-                  max={6000}
-                  step={200}
-                  value={blinkMin}
-                  onChange={(e) => setBlinkMin(Number(e.target.value))}
-                  className="mt-1 w-full"
-                />
-              </label>
-              <label className="block text-xs text-slate-300">
-                Max: <span className="font-mono text-white">{blinkMax}ms</span>
-                <input
-                  type="range"
-                  min={1500}
-                  max={10000}
-                  step={250}
-                  value={blinkMax}
-                  onChange={(e) => setBlinkMax(Number(e.target.value))}
-                  className="mt-1 w-full"
-                />
-              </label>
-              <label className="block text-xs text-slate-300">
-                Duration: <span className="font-mono text-white">{blinkDuration}ms</span>
-                <input
-                  type="range"
-                  min={60}
-                  max={400}
-                  step={10}
-                  value={blinkDuration}
-                  onChange={(e) => setBlinkDuration(Number(e.target.value))}
-                  className="mt-1 w-full"
-                />
-              </label>
-            </div>
+      {/* Control Grid */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {/* Appearance */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-white">Appearance</h2>
+          <label className="block text-xs text-slate-300">
+            Width: <span className="font-mono text-white">{width}px</span>
+            <input
+              type="range"
+              min={64}
+              max={240}
+              value={width}
+              onChange={(e) => setWidth(Number(e.target.value))}
+              className="mt-1 w-full"
+            />
+          </label>
+          <label className="block text-xs text-slate-300">
+            Height: <span className="font-mono text-white">{height}px</span>
+            <input
+              type="range"
+              min={64}
+              max={240}
+              value={height}
+              onChange={(e) => setHeight(Number(e.target.value))}
+              className="mt-1 w-full"
+            />
+          </label>
+          <label className="block text-xs text-slate-300">
+            Position Preset
+            <select
+              value={positionPreset}
+              onChange={(e) => setPositionPreset(e.target.value as PositionPreset)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+            >
+              <option value="custom">inline (relative)</option>
+              <option value="bottom-right">bottom-right (fixed)</option>
+              <option value="bottom-left">bottom-left (fixed)</option>
+              <option value="top-right">top-right (fixed)</option>
+              <option value="top-left">top-left (fixed)</option>
+              <option value="center">center (fixed)</option>
+            </select>
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            <label className="block text-xs text-slate-300">
+              Offset X
+              <input
+                type="number"
+                value={offsetX}
+                onChange={(e) => setOffsetX(Number(e.target.value))}
+                className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+              />
+            </label>
+            <label className="block text-xs text-slate-300">
+              Offset Y
+              <input
+                type="number"
+                value={offsetY}
+                onChange={(e) => setOffsetY(Number(e.target.value))}
+                className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+              />
+            </label>
+            <label className="block text-xs text-slate-300">
+              Z-Index
+              <input
+                type="number"
+                value={zIndex}
+                onChange={(e) => setZIndex(Number(e.target.value))}
+                className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+              />
+            </label>
           </div>
         </div>
 
-        {/* Tracking, Animation, Idle & Event Log */}
-        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h2 className="text-base font-semibold text-white">Tracking, Animation &amp; Idle</h2>
-
-          <div className="grid grid-cols-2 gap-3">
+        {/* Cursor Tracking */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-white">Cursor Tracking</h2>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={trackingEnabled}
+              onChange={(e) => setTrackingEnabled(e.target.checked)}
+            />
+            Enable Tracking
+          </label>
+          <div className="grid grid-cols-2 gap-2">
             <label className="block text-xs text-slate-300">
-              Threshold X: <span className="font-mono text-white">{thresholdX}px</span>
+              Mode
+              <select
+                value={trackingMode}
+                onChange={(e) => setTrackingMode(e.target.value as TrackingMode)}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+              >
+                <option value="full">full</option>
+                <option value="horizontal">horizontal</option>
+                <option value="vertical">vertical</option>
+                <option value="disabled">disabled</option>
+              </select>
+            </label>
+            <label className="block text-xs text-slate-300">
+              On Leave
+              <select
+                value={onLeave}
+                onChange={(e) => setOnLeave(e.target.value as TrackingLeaveBehavior)}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+              >
+                <option value="idle">idle</option>
+                <option value="neutral">neutral</option>
+                <option value="last">last</option>
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block text-xs text-slate-300">
+              Threshold X: {thresholdX}px
               <input
                 type="range"
                 min={10}
-                max={200}
+                max={150}
                 value={thresholdX}
                 onChange={(e) => setThresholdX(Number(e.target.value))}
                 className="mt-1 w-full"
               />
             </label>
-
             <label className="block text-xs text-slate-300">
-              Threshold Y: <span className="font-mono text-white">{thresholdY}px</span>
+              Threshold Y: {thresholdY}px
               <input
                 type="range"
                 min={10}
-                max={200}
+                max={150}
                 value={thresholdY}
                 onChange={(e) => setThresholdY(Number(e.target.value))}
                 className="mt-1 w-full"
               />
             </label>
           </div>
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={smoothingEnabled}
+                onChange={(e) => setSmoothingEnabled(e.target.checked)}
+              />
+              Smoothing
+            </label>
+            <label className="text-xs text-slate-300">
+              Intensity: {smoothingIntensity}
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.1}
+                value={smoothingIntensity}
+                onChange={(e) => setSmoothingIntensity(Number(e.target.value))}
+                className="ml-2 w-24 align-middle"
+              />
+            </label>
+          </div>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3">
+        {/* Animation & Expressions */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-white">Animation &amp; Expressions</h2>
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={animationEnabled}
+                onChange={(e) => setAnimationEnabled(e.target.checked)}
+              />
+              Enable Animations
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={autoBlink}
+                onChange={(e) => setAutoBlink(e.target.checked)}
+              />
+              Auto Blink
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <label className="block text-xs text-slate-300">
-              Transition: <span className="font-mono text-white">{transitionDuration}ms</span>
+              Direction: {directionDuration}ms
+              <input
+                type="range"
+                min={0}
+                max={400}
+                step={20}
+                value={directionDuration}
+                onChange={(e) => setDirectionDuration(Number(e.target.value))}
+                className="mt-1 w-full"
+              />
+            </label>
+            <label className="block text-xs text-slate-300">
+              Expression: {expressionDuration}ms
               <input
                 type="range"
                 min={0}
                 max={500}
                 step={20}
-                value={transitionDuration}
-                onChange={(e) => setTransitionDuration(Number(e.target.value))}
+                value={expressionDuration}
+                onChange={(e) => setExpressionDuration(Number(e.target.value))}
                 className="mt-1 w-full"
               />
             </label>
-
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <label className="block text-xs text-slate-300">
               Easing
               <select
@@ -597,75 +494,8 @@ export default function DevPlaygroundPage() {
                 <option value="ease">ease</option>
                 <option value="ease-in-out">ease-in-out</option>
                 <option value="linear">linear</option>
-                <option value="cubic-bezier(0.34, 1.56, 0.64, 1)">spring-like</option>
               </select>
             </label>
-          </div>
-
-          <div className="flex flex-wrap gap-4 text-xs text-slate-300">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={smoothing}
-                onChange={(e) => setSmoothing(e.target.checked)}
-              />
-              Smoothing
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={reducedMotion}
-                onChange={(e) => setReducedMotion(e.target.checked)}
-              />
-              Reduced Motion
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={idleEnabled}
-                onChange={(e) => setIdleEnabled(e.target.checked)}
-              />
-              Idle Enabled
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={blinkOnIdle}
-                onChange={(e) => setBlinkOnIdle(e.target.checked)}
-              />
-              Blink on Idle
-            </label>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <label className="block text-xs text-slate-300">
-              Idle Timeout: <span className="font-mono text-white">{idleTimeout}ms</span>
-              <input
-                type="range"
-                min={500}
-                max={6000}
-                step={250}
-                value={idleTimeout}
-                onChange={(e) => setIdleTimeout(Number(e.target.value))}
-                className="mt-1 w-full"
-              />
-            </label>
-
-            <label className="block text-xs text-slate-300">
-              Idle Direction
-              <select
-                value={idleDirection}
-                onChange={(e) => setIdleDirection(e.target.value as MascotDirection)}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
-              >
-                {MASCOT_DIRECTIONS.map((dir) => (
-                  <option key={dir} value={dir}>
-                    {dir}
-                  </option>
-                ))}
-              </select>
-            </label>
-
             <label className="block text-xs text-slate-300">
               Idle Expression
               <select
@@ -673,8 +503,8 @@ export default function DevPlaygroundPage() {
                 onChange={(e) => setIdleExpression(e.target.value as MascotExpression | '')}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
               >
-                <option value="">(preserve current)</option>
-                {ALL_EXPRESSIONS.map((expr) => (
+                <option value="">(preserve)</option>
+                {MASCOT_BUILTIN_EXPRESSIONS.map((expr) => (
                   <option key={expr} value={expr}>
                     {expr}
                   </option>
@@ -682,18 +512,180 @@ export default function DevPlaygroundPage() {
               </select>
             </label>
           </div>
-
-          <div className="border-t border-slate-800 pt-3">
-            <div className="mb-2 text-xs text-slate-400">Recent Events</div>
-            <ul className="max-h-36 space-y-1 overflow-y-auto font-mono text-xs text-slate-300">
-              {events.length === 0 ? (
-                <li className="text-slate-500">Interact with controls or move pointer...</li>
-              ) : (
-                events.map((ev, i) => <li key={`${ev}-${i}`}>{ev}</li>)
-              )}
-            </ul>
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {MASCOT_BUILTIN_EXPRESSIONS.map((expr) => (
+              <button
+                key={expr}
+                type="button"
+                onClick={() => setExpression(expr)}
+                className={`rounded border px-2 py-1 text-[11px] ${
+                  expression === expr
+                    ? 'border-indigo-400 bg-indigo-500/20 text-white'
+                    : 'border-slate-700 bg-slate-950 text-slate-300'
+                }`}
+              >
+                {expr}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => mascotRef.current?.blink()}
+              className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-200"
+            >
+              Blink Now
+            </button>
           </div>
         </div>
+
+        {/* Responsive */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-white">Responsive</h2>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPreviewViewport('desktop')}
+              className={`rounded-lg border px-3 py-1 text-xs ${
+                previewViewport === 'desktop'
+                  ? 'border-indigo-400 bg-indigo-500/20 text-white'
+                  : 'border-slate-700 bg-slate-950 text-slate-300'
+              }`}
+            >
+              Desktop Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewViewport('mobile')}
+              className={`rounded-lg border px-3 py-1 text-xs ${
+                previewViewport === 'mobile'
+                  ? 'border-indigo-400 bg-indigo-500/20 text-white'
+                  : 'border-slate-700 bg-slate-950 text-slate-300'
+              }`}
+            >
+              Mobile Preview
+            </button>
+          </div>
+          <label className="block text-xs text-slate-300">
+            Mobile Size: <span className="font-mono text-white">{mobileWidth}px</span>
+            <input
+              type="range"
+              min={64}
+              max={160}
+              value={mobileWidth}
+              onChange={(e) => setMobileWidth(Number(e.target.value))}
+              className="mt-1 w-full"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={mobileTracking}
+              onChange={(e) => setMobileTracking(e.target.checked)}
+            />
+            Enable Tracking on Mobile
+          </label>
+        </div>
+
+        {/* Interaction */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-white">Interaction</h2>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={clickable}
+              onChange={(e) => setClickable(e.target.checked)}
+            />
+            Clickable Mascot (Mouse + Enter/Space)
+          </label>
+          <label className="block text-xs text-slate-300">
+            Click Reaction (1.2s)
+            <select
+              value={clickReaction}
+              onChange={(e) => setClickReaction(e.target.value as MascotExpression)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+            >
+              {MASCOT_BUILTIN_EXPRESSIONS.map((expr) => (
+                <option key={expr} value={expr}>
+                  {expr}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-xs text-slate-300">
+            Hover Reaction
+            <select
+              value={hoverReaction}
+              onChange={(e) => setHoverReaction(e.target.value as MascotExpression | '')}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+            >
+              <option value="">(none)</option>
+              {MASCOT_BUILTIN_EXPRESSIONS.map((expr) => (
+                <option key={expr} value={expr}>
+                  {expr}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {/* Accessibility */}
+        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-white">Accessibility</h2>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={reducedMotion}
+              onChange={(e) => setReducedMotion(e.target.checked)}
+            />
+            Reduced Motion Preview
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={decorative}
+              onChange={(e) => setDecorative(e.target.checked)}
+            />
+            Decorative Mode (aria-hidden=&quot;true&quot;)
+          </label>
+          <label className="block text-xs text-slate-300">
+            ARIA Label
+            <input
+              type="text"
+              value={ariaLabel}
+              onChange={(e) => setAriaLabel(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Configuration Export */}
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-4 py-3">
+          <div className="flex gap-2">
+            {(['json', 'vanilla', 'react', 'vue'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setExportTab(tab)}
+                className={`rounded-lg px-3 py-1 text-xs font-medium uppercase ${
+                  exportTab === tab ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-200 hover:border-slate-500"
+          >
+            {copied ? 'Copied!' : 'Copy Configuration'}
+          </button>
+        </div>
+        <pre className="max-h-80 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
+          <code>{exportCode}</code>
+        </pre>
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 import type { Ref, ShallowRef } from 'vue';
 import type {
+  AccessibilityConfig,
   BlinkOptions,
+  InteractionConfig,
   MascotAnimationState,
   MascotConfig,
   MascotDirection,
@@ -8,8 +10,13 @@ import type {
   MascotInstance,
   MascotState,
   MascotUpdateConfig,
+  PositionConfig,
+  PositionPreset,
   RendererConfig,
+  ResponsiveConfig,
   SetExpressionOptions,
+  SizeConfig,
+  TrackingConfig,
 } from '@page-avatar/core';
 
 export type UseMascotOptions = Omit<MascotConfig, 'target' | 'renderer'> & {
@@ -26,6 +33,9 @@ export interface UseMascotReturn {
   setExpression: (expression: MascotExpression, options?: SetExpressionOptions) => void;
   clearTemporaryExpression: () => void;
   setDirection: (direction: MascotDirection) => void;
+  setPosition: (position: PositionPreset | PositionConfig) => void;
+  setSize: (size: SizeConfig) => void;
+  setTracking: (tracking: Partial<TrackingConfig>) => void;
   blink: (options?: BlinkOptions) => void;
   cancelAnimation: () => void;
   updateConfig: (config: MascotUpdateConfig) => void;
@@ -37,6 +47,9 @@ export interface MascotHandle {
   setExpression: (expression: MascotExpression, options?: SetExpressionOptions) => void;
   clearTemporaryExpression: () => void;
   setDirection: (direction: MascotDirection) => void;
+  setPosition: (position: PositionPreset | PositionConfig) => void;
+  setSize: (size: SizeConfig) => void;
+  setTracking: (tracking: Partial<TrackingConfig>) => void;
   blink: (options?: BlinkOptions) => void;
   cancelAnimation: () => void;
   updateConfig: (config: MascotUpdateConfig) => void;
@@ -48,6 +61,11 @@ export interface MascotProps {
   config?: Partial<Omit<MascotConfig, 'target'>>;
   expression?: MascotExpression;
   direction?: MascotDirection;
+  position?: PositionPreset | PositionConfig;
+  size?: SizeConfig;
+  responsive?: ResponsiveConfig;
+  interaction?: InteractionConfig;
+  accessibility?: AccessibilityConfig;
   width?: number | string;
   height?: number | string;
   autoStart?: boolean;

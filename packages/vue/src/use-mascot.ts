@@ -7,7 +7,11 @@ import {
   type MascotInstance,
   type MascotState,
   type MascotUpdateConfig,
+  type PositionConfig,
+  type PositionPreset,
   type SetExpressionOptions,
+  type SizeConfig,
+  type TrackingConfig,
 } from '@page-avatar/core';
 import { getFallbackRendererConfig } from './default-renderer.js';
 import { INITIAL_ANIMATION_STATE, type UseMascotOptions, type UseMascotReturn } from './types.js';
@@ -75,12 +79,17 @@ export function useMascot(options: UseMascotOptions | Ref<UseMascotOptions> = {}
       options,
       (next) => {
         instance.value?.updateConfig({
+          position: next.position,
+          size: next.size,
           tracking: next.tracking,
           renderer: next.renderer,
           idle: next.idle,
           expressions: next.expressions,
           blink: next.blink,
           animation: next.animation,
+          responsive: next.responsive,
+          interaction: next.interaction,
+          accessibility: next.accessibility,
         });
       },
       { deep: false },
@@ -119,6 +128,18 @@ export function useMascot(options: UseMascotOptions | Ref<UseMascotOptions> = {}
     instance.value?.setDirection(direction);
   };
 
+  const setPosition = (position: PositionPreset | PositionConfig): void => {
+    instance.value?.setPosition(position);
+  };
+
+  const setSize = (size: SizeConfig): void => {
+    instance.value?.setSize(size);
+  };
+
+  const setTracking = (tracking: Partial<TrackingConfig>): void => {
+    instance.value?.setTracking(tracking);
+  };
+
   const blink = (blinkOptions?: BlinkOptions): void => {
     instance.value?.blink(blinkOptions);
   };
@@ -140,6 +161,9 @@ export function useMascot(options: UseMascotOptions | Ref<UseMascotOptions> = {}
     setExpression,
     clearTemporaryExpression,
     setDirection,
+    setPosition,
+    setSize,
+    setTracking,
     blink,
     cancelAnimation,
     updateConfig,

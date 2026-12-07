@@ -15,6 +15,6 @@ describe('@page-avatar/assets', () => {
     expect(DEFAULT_MASCOT_IMAGES.center).toContain('data:image/svg+xml');
     expect(Object.keys(DEFAULT_MASCOT_EXPRESSIONS)).toHaveLength(10);
     expect(createDefaultMascotImages('happy').center).toContain('data:image/svg+xml');
-    expect(createDefaultMascotExpressions('#10b981').love.center).toContain('data:image/svg+xml');
+    expect(createDefaultMascotExpressions('#10b981').love?.center).toContain('data:image/svg+xml');
   });
 });

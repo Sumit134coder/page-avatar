@@ -163,6 +163,16 @@ describe('@page-avatar/vue', () => {
     expect(vueRef.value?.getState().direction).toBe(vanilla.getState().direction);
     expect(vueRef.value?.getState().isBlinking).toBe(vanilla.getState().isBlinking);
 
+    // Runtime customization methods via component ref
+    vueRef.value?.setPosition({ preset: 'top-right', offsetX: 10, offsetY: 14 });
+    vueRef.value?.setSize({ width: 175, height: 175 });
+    vueRef.value?.setTracking({ mode: 'vertical' });
+
+    const mascotDiv = container.firstElementChild as HTMLElement;
+    expect(mascotDiv.style.position).toBe('fixed');
+    expect(mascotDiv.style.right).toBe('10px');
+    expect(mascotDiv.style.width).toBe('175px');
+
     vanilla.destroy();
     vanillaTarget.remove();
     app.unmount();
