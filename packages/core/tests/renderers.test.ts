@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageRenderer } from '../src/renderers/image-renderer.js';
+import { LayeredRenderer } from '../src/renderers/layered-renderer.js';
 import { SpriteSheetRenderer } from '../src/renderers/spritesheet-renderer.js';
 import { MASCOT_DIRECTIONS, type MascotDirection } from '../src/types/index.js';
 
@@ -127,5 +128,85 @@ describe('Renderers', () => {
     expect(el?.style.backgroundPosition).toBe('0px 0px');
 
     renderer.destroy();
+  });
+
+  it('supports expression images and blinking on ImageRenderer and SpriteSheetRenderer', () => {
+    const imgRenderer = new ImageRenderer(
+      target,
+      { type: 'images', images: MOCK_IMAGES },
+      { smoothing: true, transitionDuration: 100 },
+      'center',
+    );
+
+    imgRenderer.setExpressionImages({ ...MOCK_IMAGES, center: '/happy-center.png' }, 'happy');
+    const centerImg = target.querySelector<HTMLImageElement>('img[data-direction="center"]');
+    expect(centerImg?.getAttribute('src')).toBe('/happy-center.png');
+
+    imgRenderer.setBlinking(true, '/blink-center.png');
+    expect(centerImg?.getAttribute('src')).toBe('/blink-center.png');
+    imgRenderer.setBlinking(false);
+    expect(centerImg?.getAttribute('src')).toBe('/happy-center.png');
+    imgRenderer.destroy();
+
+    const spriteRenderer = new SpriteSheetRenderer(
+      target,
+      {
+        type: 'spritesheet',
+        src: '/neutral-sheet.png',
+        frameWidth: 64,
+        frameHeight: 64,
+        expressions: { happy: '/happy-sheet.png' },
+      },
+      { smoothing: true, transitionDuration: 100 },
+      'center',
+    );
+
+    const spriteEl = target.querySelector<HTMLDivElement>('[data-mascot-renderer="spritesheet"]');
+    spriteRenderer.setSpriteSheetExpression('happy');
+    expect(spriteEl?.style.backgroundImage).toContain('/happy-sheet.png');
+    spriteRenderer.setBlinking(true);
+    expect(spriteEl?.style.transform).toBe('scaleY(0.12)');
+    spriteRenderer.setBlinking(false);
+    expect(spriteEl?.style.transform).toBe('');
+    spriteRenderer.destroy();
+  });
+
+  it('renders and updates independent layers in LayeredRenderer', () => {
+    const renderer = new LayeredRenderer(
+      target,
+      {
+        type: 'layered',
+        base: '/layers/base.png',
+        layers: {
+          eyes: '/layers/eyes-neutral.png',
+          mouth: '/layers/mouth-neutral.png',
+        },
+        expressions: {
+          happy: {
+            eyes: '/layers/eyes-happy.png',
+            mouth: '/layers/mouth-happy.png',
+          },
+        },
+        blinkEyes: '/layers/eyes-blink.png',
+      },
+      { smoothing: true, transitionDuration: 100 },
+      'center',
+    );
+
+    const eyes = target.querySelector<HTMLImageElement>('img[data-layer="eyes"]');
+    const mouth = target.querySelector<HTMLImageElement>('img[data-layer="mouth"]');
+    expect(eyes?.getAttribute('src')).toBe('/layers/eyes-neutral.png');
+
+    renderer.setLayeredExpression('happy');
+    expect(eyes?.getAttribute('src')).toBe('/layers/eyes-happy.png');
+    expect(mouth?.getAttribute('src')).toBe('/layers/mouth-happy.png');
+
+    renderer.setBlinking(true);
+    expect(eyes?.getAttribute('src')).toBe('/layers/eyes-blink.png');
+    renderer.setBlinking(false);
+    expect(eyes?.getAttribute('src')).toBe('/layers/eyes-happy.png');
+
+    renderer.destroy();
+    expect(target.children).toHaveLength(0);
   });
 });

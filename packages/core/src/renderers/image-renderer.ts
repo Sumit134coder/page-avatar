@@ -2,10 +2,15 @@ import {
   MASCOT_DIRECTIONS,
   type ImageRendererConfig,
   type MascotDirection,
+  type MascotExpression,
   type RendererConfig,
 } from '../types/index.js';
 import { preloadImages } from '../utils/preload-images.js';
-import type { MascotRenderer, RendererSmoothingOptions } from './renderer.types.js';
+import type {
+  MascotRenderer,
+  RendererAnimationOptions,
+  RendererSmoothingOptions,
+} from './renderer.types.js';
 
 function toCssSize(value: number | string | undefined, fallback: string): string {
   if (value === undefined) return fallback;
@@ -22,6 +27,14 @@ export class ImageRenderer implements MascotRenderer {
   private container: HTMLDivElement | null = null;
   private readonly layers = new Map<MascotDirection, HTMLImageElement>();
   private currentDirection: MascotDirection = 'center';
+  private activeImages: Record<MascotDirection, string>;
+  private currentExpression: MascotExpression = 'neutral';
+  private animationOptions: RendererAnimationOptions = {
+    duration: 180,
+    easing: 'ease',
+    reducedMotion: false,
+  };
+  private isBlinkingState = false;
 
   constructor(
     target: HTMLElement,
@@ -34,6 +47,7 @@ export class ImageRenderer implements MascotRenderer {
     this.config = config;
     this.smoothing = smoothing;
     this.currentDirection = initialDirection;
+    this.activeImages = { ...config.images };
     this.onError = onError;
 
     this.mount();
@@ -48,9 +62,58 @@ export class ImageRenderer implements MascotRenderer {
     }
   }
 
+  setExpressionImages(images: Record<MascotDirection, string>, expression: MascotExpression): void {
+    this.currentExpression = expression;
+    this.activeImages = { ...images };
+    if (this.container) {
+      this.container.dataset.expression = expression;
+    }
+    if (!this.isBlinkingState) {
+      this.applyImagesToLayers(this.activeImages);
+    }
+  }
+
+  setBlinking(blinking: boolean, blinkAssetUrl?: string): void {
+    this.isBlinkingState = blinking;
+    if (!this.container) return;
+
+    this.container.dataset.blinking = blinking ? 'true' : 'false';
+
+    if (blinking) {
+      if (blinkAssetUrl) {
+        const activeImg = this.layers.get(this.currentDirection);
+        if (activeImg && activeImg.getAttribute('src') !== blinkAssetUrl) {
+          activeImg.src = blinkAssetUrl;
+        }
+      } else if (!this.animationOptions.reducedMotion) {
+        this.container.style.transform = 'scaleY(0.12)';
+      } else {
+        this.container.style.opacity = '0.75';
+      }
+    } else {
+      this.container.style.transform = '';
+      this.container.style.opacity = '';
+      this.applyImagesToLayers(this.activeImages);
+    }
+  }
+
+  updateAnimation(options: RendererAnimationOptions): void {
+    this.animationOptions = { ...options };
+    if (this.container) {
+      this.container.style.transition = options.reducedMotion
+        ? 'none'
+        : `transform ${Math.min(options.duration, 120)}ms ${options.easing}`;
+    }
+    const transition = this.getTransitionCss();
+    for (const img of this.layers.values()) {
+      img.style.transition = transition;
+    }
+  }
+
   update(config: RendererConfig, smoothing: RendererSmoothingOptions): void {
     if (config.type !== 'images') return;
     this.config = config;
+    this.activeImages = { ...config.images };
     this.smoothing = smoothing;
 
     if (this.container) {
@@ -89,13 +152,27 @@ export class ImageRenderer implements MascotRenderer {
     }
   }
 
+  private applyImagesToLayers(images: Record<MascotDirection, string>): void {
+    for (const dir of MASCOT_DIRECTIONS) {
+      const img = this.layers.get(dir);
+      if (!img) continue;
+      const nextSrc = images[dir] ?? '';
+      if (img.getAttribute('src') !== nextSrc) {
+        img.src = nextSrc;
+      }
+    }
+  }
+
   private mount(): void {
     const container = document.createElement('div');
     container.dataset.mascotRenderer = 'images';
+    container.dataset.expression = this.currentExpression;
+    container.dataset.blinking = 'false';
     container.style.position = 'relative';
     container.style.width = toCssSize(this.config.width, '100%');
     container.style.height = toCssSize(this.config.height, '100%');
     container.style.overflow = 'hidden';
+    container.style.transformOrigin = 'center center';
 
     const transition = this.getTransitionCss();
 
@@ -130,8 +207,9 @@ export class ImageRenderer implements MascotRenderer {
   }
 
   private getTransitionCss(): string {
-    return this.smoothing.smoothing
-      ? `opacity ${this.smoothing.transitionDuration}ms ease`
-      : 'none';
+    if (this.animationOptions.reducedMotion || !this.smoothing.smoothing) {
+      return 'none';
+    }
+    return `opacity ${this.smoothing.transitionDuration}ms ${this.animationOptions.easing}`;
   }
 }

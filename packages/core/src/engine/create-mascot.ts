@@ -1,21 +1,30 @@
+import { AnimationController } from '../animation/animation-controller.js';
+import { BlinkController } from '../blink/blink-controller.js';
 import { DirectionDetector } from '../direction/direction-detector.js';
 import { TypedEventEmitter } from '../events/event-emitter.js';
+import { ExpressionManager } from '../expressions/expression-manager.js';
 import { IdleDetector } from '../idle/idle-detector.js';
 import { ImageRenderer } from '../renderers/image-renderer.js';
+import { LayeredRenderer } from '../renderers/layered-renderer.js';
 import type { MascotRenderer, RendererSmoothingOptions } from '../renderers/renderer.types.js';
 import { SpriteSheetRenderer } from '../renderers/spritesheet-renderer.js';
 import { PointerTracker } from '../tracking/pointer-tracker.js';
 import type {
+  BlinkOptions,
   MascotConfig,
   MascotDirection,
   MascotEventListener,
   MascotEventName,
   MascotEvents,
+  MascotExpression,
   MascotInstance,
+  MascotState,
   MascotUpdateConfig,
   Point,
   RendererConfig,
+  SetExpressionOptions,
 } from '../types/index.js';
+import { preloadImages } from '../utils/preload-images.js';
 
 const DEFAULT_TRANSITION_DURATION = 120;
 
@@ -29,6 +38,9 @@ function createRenderer(
   if (config.type === 'spritesheet') {
     return new SpriteSheetRenderer(target, config, smoothing, initialDirection, onError);
   }
+  if (config.type === 'layered') {
+    return new LayeredRenderer(target, config, smoothing, initialDirection, onError);
+  }
   return new ImageRenderer(target, config, smoothing, initialDirection, onError);
 }
 
@@ -41,6 +53,12 @@ export function createMascot(config: MascotConfig): MascotInstance {
   const emitter = new TypedEventEmitter<MascotEvents>();
   let currentDirection: MascotDirection = config.initialDirection ?? 'center';
   let idleDirection: MascotDirection = config.idle?.direction ?? 'center';
+  let idleExpression: MascotExpression | undefined = config.idle?.expression;
+  let idleBlinkOnIdle = config.idle?.blinkOnIdle ?? false;
+  let idleResetExpression = config.idle?.resetExpression ?? false;
+  let preIdleExpression: MascotExpression | null = null;
+
+  let rendererConfig: RendererConfig = config.renderer;
   let rendererType = config.renderer.type;
   let running = false;
   let destroyed = false;
@@ -66,11 +84,89 @@ export function createMascot(config: MascotConfig): MascotInstance {
 
   let renderer = createRenderer(
     config.target,
-    config.renderer,
+    rendererConfig,
     smoothingOptions,
     currentDirection,
     emitError,
   );
+
+  const animationController = new AnimationController({
+    config: config.animation ?? {
+      duration: config.expressions?.transitionDuration,
+      easing: config.expressions?.easing,
+    },
+    onStart: (animState) => {
+      if (!destroyed) {
+        emitter.emit('animationStart', animState);
+      }
+    },
+    onEnd: (animState, completed) => {
+      if (!destroyed) {
+        emitter.emit('animationEnd', animState, completed);
+      }
+    },
+  });
+
+  const syncRendererAnimation = (): void => {
+    renderer.updateAnimation?.({
+      duration: animationController.getDuration(),
+      easing: animationController.getEasing(),
+      reducedMotion: animationController.isReducedMotion(),
+    });
+  };
+
+  const expressionManager = new ExpressionManager({
+    config: config.expressions,
+    onChange: (next, previous) => {
+      if (destroyed) return;
+      syncRendererExpression();
+      emitter.emit('expressionChange', next, previous);
+    },
+  });
+
+  const syncRendererExpression = (): void => {
+    const expr = expressionManager.getExpression();
+    if (rendererConfig.type === 'images') {
+      const resolved = expressionManager.resolveAllImages(expr, rendererConfig.images);
+      renderer.setExpressionImages?.(resolved, expr);
+    } else if (rendererConfig.type === 'spritesheet') {
+      const asset = expressionManager.resolveSpriteSheetAsset(expr);
+      renderer.setSpriteSheetExpression?.(expr, asset);
+    } else if (rendererConfig.type === 'layered') {
+      renderer.setLayeredExpression?.(expr);
+    }
+  };
+
+  const blinkController = new BlinkController({
+    config: config.blink,
+    onBlinkStart: () => {
+      if (destroyed) return;
+      const blinkAsset = blinkController.resolveBlinkAsset(
+        expressionManager.getExpression(),
+        currentDirection,
+      );
+      animationController.startAnimation({
+        type: 'blink',
+        name: 'blink',
+        duration: config.blink?.duration ?? 150,
+      });
+      renderer.setBlinking?.(true, blinkAsset);
+      emitter.emit('blinkStart');
+    },
+    onBlinkEnd: () => {
+      if (destroyed) return;
+      renderer.setBlinking?.(false);
+      emitter.emit('blinkEnd');
+    },
+  });
+
+  syncRendererAnimation();
+  syncRendererExpression();
+
+  const preloadUrls = expressionManager.collectPreloadUrls();
+  if (preloadUrls.length > 0) {
+    void preloadImages(preloadUrls, emitError);
+  }
 
   const detector = new DirectionDetector({
     thresholdX: config.tracking?.thresholdX,
@@ -84,12 +180,43 @@ export function createMascot(config: MascotConfig): MascotInstance {
     timeout: config.idle?.timeout,
     onIdleStart: () => {
       if (destroyed) return;
+      const targetIdleExpr =
+        idleExpression ??
+        (idleResetExpression ? expressionManager.getDefaultExpression() : undefined);
+
       emitter.emit('idleStart', idleDirection);
+      emitter.emit('idleAnimationStart', {
+        direction: idleDirection,
+        expression: targetIdleExpr,
+      });
+
+      animationController.startAnimation({
+        type: 'idle',
+        name: 'idle',
+        duration: 0,
+      });
+
       setDirection(idleDirection);
+
+      if (targetIdleExpr !== undefined) {
+        if (preIdleExpression === null) {
+          preIdleExpression = expressionManager.getExpression();
+        }
+        expressionManager.setExpression(targetIdleExpr);
+      }
+
+      if (idleBlinkOnIdle) {
+        blinkController.trigger();
+      }
     },
     onIdleEnd: () => {
       if (destroyed) return;
       emitter.emit('idleEnd');
+      if (preIdleExpression !== null && !expressionManager.hasTemporaryExpression()) {
+        const restore = preIdleExpression;
+        preIdleExpression = null;
+        expressionManager.setExpression(restore);
+      }
     },
   });
 
@@ -123,6 +250,7 @@ export function createMascot(config: MascotConfig): MascotInstance {
       running = true;
       tracker.start();
       idleDetector.start();
+      blinkController.start();
     },
 
     stop(): void {
@@ -130,6 +258,8 @@ export function createMascot(config: MascotConfig): MascotInstance {
       running = false;
       tracker.stop();
       idleDetector.stop();
+      blinkController.stop();
+      animationController.cancel();
     },
 
     destroy(): void {
@@ -138,6 +268,9 @@ export function createMascot(config: MascotConfig): MascotInstance {
       running = false;
       tracker.destroy();
       idleDetector.destroy();
+      blinkController.destroy();
+      expressionManager.destroy();
+      animationController.destroy();
       renderer.destroy();
       emitter.clear();
     },
@@ -187,13 +320,50 @@ export function createMascot(config: MascotConfig): MascotInstance {
         if (next.idle.direction !== undefined) {
           idleDirection = next.idle.direction;
         }
+        if ('expression' in next.idle) {
+          idleExpression = next.idle.expression;
+        }
+        if (next.idle.blinkOnIdle !== undefined) {
+          idleBlinkOnIdle = next.idle.blinkOnIdle;
+        }
+        if (next.idle.resetExpression !== undefined) {
+          idleResetExpression = next.idle.resetExpression;
+        }
         idleDetector.updateConfig({
           enabled: next.idle.enabled,
           timeout: next.idle.timeout,
         });
       }
 
+      if (next.animation) {
+        animationController.updateConfig(next.animation);
+        syncRendererAnimation();
+      }
+
+      if (next.expressions) {
+        expressionManager.updateConfig(next.expressions);
+        if (
+          next.expressions.transitionDuration !== undefined ||
+          next.expressions.easing !== undefined
+        ) {
+          animationController.updateConfig({
+            duration: next.expressions.transitionDuration,
+            easing: next.expressions.easing,
+          });
+          syncRendererAnimation();
+        }
+        const nextPreload = expressionManager.collectPreloadUrls();
+        if (nextPreload.length > 0) {
+          void preloadImages(nextPreload, emitError);
+        }
+      }
+
+      if (next.blink) {
+        blinkController.updateConfig(next.blink);
+      }
+
       if (next.renderer) {
+        rendererConfig = next.renderer;
         if (next.renderer.type !== rendererType) {
           renderer.destroy();
           rendererType = next.renderer.type;
@@ -204,9 +374,13 @@ export function createMascot(config: MascotConfig): MascotInstance {
             currentDirection,
             emitError,
           );
+          syncRendererAnimation();
         } else {
           renderer.update(next.renderer, smoothingOptions);
         }
+        syncRendererExpression();
+      } else if (next.expressions) {
+        syncRendererExpression();
       }
     },
 
@@ -220,6 +394,63 @@ export function createMascot(config: MascotConfig): MascotInstance {
 
     getDirection(): MascotDirection {
       return currentDirection;
+    },
+
+    getExpression(): MascotExpression {
+      return expressionManager.getExpression();
+    },
+
+    setExpression(expression: MascotExpression, options: SetExpressionOptions = {}): void {
+      if (destroyed) return;
+      preIdleExpression = null;
+
+      const isTemporary = options.duration !== undefined && options.duration > 0;
+      const started = animationController.startAnimation({
+        type: isTemporary ? 'reaction' : 'expression',
+        name: expression,
+        duration: options.transitionDuration,
+        priority: options.priority,
+      });
+
+      if (!started && options.priority !== undefined) {
+        return;
+      }
+
+      if (isTemporary) {
+        emitter.emit('reaction', expression, options);
+      }
+
+      expressionManager.setExpression(expression, options.duration);
+    },
+
+    clearTemporaryExpression(): void {
+      if (destroyed) return;
+      expressionManager.clearTemporaryExpression();
+    },
+
+    blink(options?: BlinkOptions): void {
+      if (destroyed) return;
+      blinkController.trigger(options);
+    },
+
+    isBlinking(): boolean {
+      return blinkController.isBlinking();
+    },
+
+    cancelAnimation(): void {
+      if (destroyed) return;
+      animationController.cancel();
+      blinkController.cancel();
+    },
+
+    getState(): MascotState {
+      return {
+        direction: currentDirection,
+        expression: expressionManager.getExpression(),
+        animation: animationController.getState(),
+        isBlinking: blinkController.isBlinking(),
+        isIdle: idleDetector.isIdle(),
+      };
     },
 
     isIdle(): boolean {
