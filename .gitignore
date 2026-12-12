@@ -8,6 +8,8 @@ dist/
 out/
 build/
 
+.npmrc
+
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
