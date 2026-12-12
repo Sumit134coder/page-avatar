@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - main
+      - development
   pull_request:
     branches:
       - main
+      - development
 
 jobs:
   ci:
@@ -38,8 +40,14 @@ jobs:
       - name: Build packages and website
         run: pnpm build
 
+      - name: Report bundle sizes
+        run: pnpm size
+
       - name: Run TypeScript typecheck
         run: pnpm typecheck
 
-      - name: Run tests
-        run: pnpm test
+      - name: Run tests with coverage
+        run: pnpm test:coverage
+
+      - name: Validate npm package tarballs
+        run: pnpm --filter "./packages/*" exec npm pack --dry-run

@@ -14,9 +14,9 @@ page-avatar/
 │   ├── vue/             # @page-avatar/vue — Vue 3 adapter
 │   └── assets/          # @page-avatar/assets — default mascot assets
 ├── examples/
-│   ├── vanilla/         # Vanilla JS/TS example (placeholder)
-│   ├── react/           # React example (placeholder)
-│   └── vue/             # Vue 3 example (placeholder)
+│   ├── vanilla/         # Vanilla JS/TS example
+│   ├── react/           # React example
+│   └── vue/             # Vue 3 example
 └── .github/workflows/   # GitHub Actions CI
 ```
 
@@ -50,16 +50,18 @@ pnpm install
 
 Run all commands from the repository root:
 
-| Command             | Description                                        |
-| ------------------- | -------------------------------------------------- |
-| `pnpm dev`          | Start the Next.js website development server       |
-| `pnpm build`        | Build all library packages and the Next.js website |
-| `pnpm lint`         | Run ESLint across the monorepo                     |
-| `pnpm typecheck`    | Run TypeScript type-checking across all workspaces |
-| `pnpm test`         | Run Vitest unit tests                              |
-| `pnpm format`       | Format all files with Prettier                     |
-| `pnpm format:check` | Verify formatting without modifying files          |
-| `pnpm clean`        | Remove build artifacts across workspaces           |
+| Command              | Description                                        |
+| -------------------- | -------------------------------------------------- |
+| `pnpm dev`           | Start the Next.js website development server       |
+| `pnpm build`         | Build all library packages and the Next.js website |
+| `pnpm lint`          | Run ESLint across the monorepo                     |
+| `pnpm typecheck`     | Run TypeScript type-checking across all workspaces |
+| `pnpm test`          | Run Vitest unit & integration tests                |
+| `pnpm test:coverage` | Run Vitest with V8 code coverage report            |
+| `pnpm size`          | Report minified and gzipped package bundle sizes   |
+| `pnpm format`        | Format all files with Prettier                     |
+| `pnpm format:check`  | Verify formatting without modifying files          |
+| `pnpm clean`         | Remove build artifacts across workspaces           |
 
 ## Packages
 

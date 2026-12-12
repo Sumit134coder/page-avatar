@@ -1,11 +1,9 @@
 import Link from 'next/link';
 import { DEFAULT_ASSETS_MANIFEST } from '@page-avatar/assets';
 import { getCoreInfo } from '@page-avatar/core';
-import { getReactAdapterInfo } from '@page-avatar/react';
 
 export default function HomePage() {
   const coreInfo = getCoreInfo();
-  const reactInfo = getReactAdapterInfo();
 
   return (
     <div className="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:px-6 sm:py-20">
@@ -61,10 +59,10 @@ export default function HomePage() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
             <div className="font-mono text-sm font-semibold text-indigo-300">
-              {reactInfo.packageName}
+              @page-avatar/react
             </div>
             <div className="mt-1 text-xs text-slate-400">
-              v{reactInfo.version} &middot; core v{reactInfo.core.version}
+              v{coreInfo.version} &middot; core v{coreInfo.version}
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
