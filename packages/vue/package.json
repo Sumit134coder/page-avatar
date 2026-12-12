@@ -1,8 +1,12 @@
 {
   "name": "@page-avatar/vue",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "Vue 3 integration package for Page Avatar mascot",
+  "author": "Sumit Mehra",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",

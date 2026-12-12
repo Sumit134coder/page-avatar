@@ -1,6 +1,6 @@
 import type { MascotPackageInfo } from './types/index.js';
 
-export const CORE_VERSION = '0.0.1';
+export const CORE_VERSION = '1.0.0';
 
 export function getCoreInfo(): MascotPackageInfo {
   return {

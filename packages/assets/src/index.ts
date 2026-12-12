@@ -6,7 +6,7 @@ export interface MascotAssetManifest {
 
 export const DEFAULT_ASSETS_MANIFEST: MascotAssetManifest = {
   packageName: '@page-avatar/assets',
-  version: '0.0.1',
+  version: '1.0.0',
   themes: ['default'],
 };
 

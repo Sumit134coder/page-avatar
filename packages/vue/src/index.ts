@@ -1,6 +1,6 @@
 import { getCoreInfo, type MascotPackageInfo } from '@page-avatar/core';
 
-export const VUE_ADAPTER_VERSION = '0.0.1';
+export const VUE_ADAPTER_VERSION = '1.0.0';
 
 export interface VueAdapterInfo {
   packageName: string;
