@@ -46,7 +46,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            pnpm -r --filter "./packages/*" publish --access public --dry-run --no-git-checks
+            pnpm -r --filter "./packages/*" publish --access public --embed-readme --dry-run --no-git-checks
           else
-            pnpm -r --filter "./packages/*" publish --access public --provenance --no-git-checks
+            pnpm -r --filter "./packages/*" publish --access public --embed-readme --provenance --no-git-checks
           fi
